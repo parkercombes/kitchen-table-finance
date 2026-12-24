@@ -15,7 +15,8 @@
 /data/
 /out/
 /settings.yaml
-/rules.yaml
+/backups/
+/edits.jsonl
 .env*
 .privacy-denylist
 

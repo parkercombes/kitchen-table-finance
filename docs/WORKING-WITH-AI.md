@@ -10,11 +10,39 @@ Open the assistant in this repository, never in a private folder. It follows [AG
 
 | The assistant may read | The assistant must not read |
 |---|---|
-| Code, documentation, and made-up test data | Your database, `inbox/`, `archive/`, or `out/` |
+| Code, documentation, and made-up test data | Your spreadsheet, database, edit log, `inbox/`, `backups/`, `archive/`, or `out/` |
 | An error message with private details removed | Statements, orders, or reports |
 | Settings you choose to share | Tokens, access URLs, or passwords |
 
-This is the same line that `hfk` draws: an assistant may see the code and the settings, but not the money.
+In short, an assistant may see the code and the settings, but not the money.
+
+### How a task is handed over
+
+The maintainer approves what "done" means, then hands over a whole milestone instead of steering each step. None of this is set up yet; it is milestone K0 in the [roadmap](ROADMAP.md#k0-foundations).
+
+1. The assistant writes a small set of acceptance tests, using made-up data. For example, two made-up bank files must produce one exact budget.
+2. The maintainer reads and approves the tests before any feature code is written.
+3. The assistant builds the milestone and runs the checks as it goes.
+4. A separate agent, which did not write the code, reviews the change.
+5. The assistant opens one pull request with the test results, screenshots, decisions made, and known risks.
+6. The maintainer decides whether to merge.
+
+### What keeps it safe
+
+| Safeguard | Purpose |
+|---|---|
+| One check command, `scripts/check.sh` | Runs the tests, privacy scan, and documentation check |
+| A hook that runs the check command | Sends a cloud session back to work if a check fails, up to three times |
+| The same checks on every pull request | Catches problems no matter how the change was made |
+| Protection on `main` | Requires a pull request and passing checks before a merge |
+| Deny rules | Block opening private files, discarding uncommitted work, merging, and editing approved tests |
+| A sandbox on the maintainer's computer | Limits what a command can reach; required before real data is used |
+
+Deny rules match the text of a command, so they can miss an unusual way of doing the same thing. The other safeguards cover that gap.
+
+### Where work runs
+
+Cloud sessions use made-up data only. Real bank files stay on the household's own computer, and the person runs `ktf` on them without an assistant reading the results.
 
 ## Agents inside `ktf`
 
