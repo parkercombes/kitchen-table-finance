@@ -19,6 +19,7 @@ This project follows the Keep a Changelog format.
 
 ### Changed
 
+- K2 starts with the main checking account.
 - An unreadable amount is flagged for review instead of stopping the import (ADR-0008).
 - A person can confirm that an account had no activity in a month (ADR-0008).
 - `ktf` now stands alone and will include its own reports, instead of feeding `household-finance-kit` (ADR-0002).

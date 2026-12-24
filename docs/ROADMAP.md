@@ -41,7 +41,7 @@ This milestone needs no subscription and uses no real data. It is handed over as
 
 ## K2 One real account
 
-The maintainer chooses the account and downloads its CSV files. The files stay on the maintainer's computer, and coding sessions do not open them.
+The maintainer chose the main checking account as the first one, and downloads its CSV files. The files stay on the maintainer's computer, and coding sessions do not open them.
 
 | ID | Item | Done when | Status |
 |---|---|---|---|
