@@ -17,6 +17,7 @@ CSV files are the first source for bank and card transactions. Once a month, you
 | Many files have no transaction ID | Overlapping files are compared by account, date, amount, and description |
 | Two identical purchases on one day are both real | Repeats inside one file are kept; only repeats across files are removed |
 | A bank changes its file | The import stops and names the unexpected column |
+| An amount cannot be read | The other rows are imported, and the amount goes to the review list with its file and line |
 | A month is missed | Data health shows the gap |
 | Many files have no balance | You enter the statement's ending balance, and `ktf` checks the total against it |
 

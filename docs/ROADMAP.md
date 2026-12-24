@@ -37,7 +37,7 @@ This milestone needs no subscription and uses no real data. It is handed over as
 | K1-02 | Read CSV files from `inbox/`, using a format definition | Two made-up banks with different columns and signs import in exact cents, overlapping files add no duplicates, and reordered columns change nothing | `todo` |
 | K1-03 | Add category rules and a review list | Every demo transaction has a category or a review item | `todo` |
 | K1-04 | Create the spreadsheet and read edits back from it | A category change survives an update, sorting changes nothing, a renamed category keeps its history, and a changed amount or missing row is flagged | `todo` |
-| K1-05 | Show the monthly budget report in the spreadsheet and on a local web page | Both show the same totals, which match hand-calculated totals for the demo data. The total is withheld when a file is missing or a transaction has no category, and a missing expected bill is named | `todo` |
+| K1-05 | Show the monthly budget report in the spreadsheet and on a local web page | Both show the same totals, which match hand-calculated totals for the demo data. The total is withheld when a file is missing, an amount cannot be read, or a transaction has no category, and a missing expected bill is named | `todo` |
 
 ## K2 One real account
 

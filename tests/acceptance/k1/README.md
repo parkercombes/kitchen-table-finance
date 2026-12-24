@@ -29,7 +29,7 @@ Pay of 3,000.00 is income. The 200.00 card payment appears in both files and is 
 | 4 | A file that overlaps an earlier one adds only the new transaction. |
 | 5 | A bank can reorder its columns without changing any number. |
 | 6 | If a bank renames a column, the import stops and names the file and the missing column. |
-| 7 | If an amount cannot be read, the import stops and names the file and line. |
+| 7 | If some amounts cannot be read, everything else is still imported. Each unreadable amount goes to the review list with its file, line, and original text, and June's total is withheld. Once you type the correct amounts, the total appears. |
 | 8 | An unknown merchant goes to the review list, and June's total is withheld. Once you answer, the total appears. |
 | 9 | If the card's file is missing, June's total is withheld and the message names the card. |
 | 10 | Your category change and note survive later updates, even if you sort the sheet. |
@@ -48,5 +48,6 @@ Pay of 3,000.00 is income. The 200.00 card payment appears in both files and is 
 
 - Each account has its own folder in `inbox/`, such as `inbox/Checking/`, because two accounts at one bank have identical columns.
 - An account counts as missing for a month when it has no transactions in that month. A file that stops partway through a month is not caught until statement balances are added in K2.
+- You correct an unreadable amount by typing it in the `Answer` column of the `Review` sheet, with the same plus or minus sign the bank uses.
 - The commands are `ktf update` and `ktf serve`.
 - The sheet and column names are the ones used in [conftest.py](conftest.py).

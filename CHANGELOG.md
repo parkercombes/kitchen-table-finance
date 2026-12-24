@@ -15,6 +15,7 @@ This project follows the Keep a Changelog format.
 
 ### Changed
 
+- An unreadable amount will be flagged for review instead of stopping the import (ADR-0008).
 - `ktf` now stands alone and will include its own reports, instead of feeding `household-finance-kit` (ADR-0002).
 - Bank data starts with CSV downloads; SimpleFIN is a decision for later (ADR-0003).
 - People will work in a spreadsheet, with a database behind it (ADR-0005).
