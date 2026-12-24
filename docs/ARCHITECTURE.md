@@ -56,7 +56,7 @@ KitchenTableFinance/
 | Step | Does | Stops when |
 |---|---|---|
 | Collect | Reads new files from `inbox/` by column name and saves the originals unchanged | A file format is not recognized, or an expected column is missing |
-| Normalize | Converts to one transaction format and skips records already stored | An amount, date, or account cannot be read |
+| Normalize | Converts to one transaction format and skips records already stored | A column is missing, or a date or account cannot be read. An unreadable amount goes to the review list, and the other rows continue |
 | Categorize | Reads your spreadsheet edits, applies rules, and puts anything unmatched on the review list | The spreadsheet cannot be read, or bank data in it was changed |
 | Match | Links Amazon orders to card charges | Never; uncertain links wait for review |
 | Reconcile | Checks balances, and compares each account with Tiller | A difference has no explanation |
@@ -108,7 +108,7 @@ The failures to fear are totals that look right and are not. These rules make pr
 - **An Amazon purchase counts once.** If the card's transactions are imported, card charges are the spending and orders only add detail. If they are not, orders are the spending. An account uses one mode at a time.
 - **Columns are read by name, never by position.** A bank that reorders its file must not put the wrong values in the right places.
 - **Blank never means zero.** If an account's file, a balance, or a bill on the `Expected bills` sheet is missing, the report names it.
-- **No total is shown while money is unaccounted for.** For a finished month, the total is withheld if an account's data is missing, a statement difference is unexplained, or a transaction has no category. The report says what to fix.
+- **No total is shown while money is unaccounted for.** For a finished month, the total is withheld if an account's data is missing, a statement difference is unexplained, an amount cannot be read, or a transaction has no category. The report says what to fix. If an account was not used that month, you confirm that on the review list.
 - **A month closes on the 10th of the next month.** Late charges are common, so the result is not final before then. The day can be changed in `settings.yaml`. An unfinished month shows spending so far, with no projection.
 - **Reports start at the household's history start date.** Averages, trends, and comparisons never use earlier months.
 

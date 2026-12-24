@@ -4,7 +4,7 @@ Last verified: 2026-12-23
 
 The [Design brief](docs/DESIGN-BRIEF.md) sets the scope, and the "Next step" line in the [Roadmap](docs/ROADMAP.md) says what comes next. [Working with AI](docs/WORKING-WITH-AI.md) explains how a task is handed over and checked.
 
-The maintainer approved starting the K0 setup on 2026-12-23. K1 features wait until the maintainer approves the K1 acceptance tests.
+The maintainer approved starting the K0 setup on 2026-12-23. The [K1 acceptance tests](tests/acceptance/k1/README.md) were approved on 2026-12-23, so K1 can be built.
 
 Run `scripts/check.sh` before you call work finished. The [README](README.md#work-on-the-code) shows the setup.
 
@@ -16,7 +16,7 @@ Run `scripts/check.sh` before you call work finished. The [README](README.md#wor
 - Do not ask for, store, or print a password, setup token, or access URL. A transcript cannot be unread.
 - Stop at a CAPTCHA, two-factor prompt, or login check and ask the person. Getting around one can lock their account.
 - Store money as whole cents, because floating point loses pennies.
-- When data is missing or unclear, stop with a clear message. A wrong total that looks right is the worst failure in this project.
+- When data is missing or unclear, stop with a clear message. The exception is an unreadable amount: flag it, import the other rows, and withhold the month's total. A wrong total that looks right is the worst failure in this project.
 - Read file columns by name, never by position, because a guessed column gives believable wrong numbers.
 - Do not delete a budget line because it looks unused. Ask, because it may be paid from somewhere `ktf` cannot see.
 - Build only on `accepted` decisions. A `proposed` one can still change.

@@ -11,6 +11,7 @@
       "Read(/backups/**)",
       "Read(/out/**)",
       "Edit(//**/*Tiller*.xls*)",
+      "Edit(/tests/acceptance/k1/**)",
       "Bash(git reset --hard*)",
       "Bash(git clean *)",
       "Bash(git restore *)",

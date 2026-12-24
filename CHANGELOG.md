@@ -10,11 +10,13 @@ This project follows the Keep a Changelog format.
 - An empty `ktf` command, and `scripts/check.sh`, which runs the tests, style check, privacy scan, and documentation check.
 - The same checks on every pull request.
 - Rules that block risky actions in coding sessions, and a hook that keeps a cloud session working while checks fail.
-- Draft acceptance tests for K1, waiting for approval.
+- Acceptance tests for K1, approved by the maintainer and locked against editing.
 - SimpleFIN as an optional path in the roadmap, with one account for each household.
 
 ### Changed
 
+- An unreadable amount will be flagged for review instead of stopping the import (ADR-0008).
+- A person will be able to confirm that an account had no activity in a month (ADR-0008).
 - `ktf` now stands alone and will include its own reports, instead of feeding `household-finance-kit` (ADR-0002).
 - Bank data starts with CSV downloads; SimpleFIN is a decision for later (ADR-0003).
 - People will work in a spreadsheet, with a database behind it (ADR-0005).
