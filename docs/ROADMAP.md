@@ -64,6 +64,18 @@ The maintainer chooses the account and downloads its CSV files. The files stay o
 
 **SimpleFIN decision:** use the time, failed imports, and corrections recorded in K2 and K3 to decide whether to add SimpleFIN. It can also be decided sooner if CSV files prove unworkable.
 
+### Optional: SimpleFIN
+
+This path is not scheduled. It starts only if the SimpleFIN decision is yes.
+
+- Each household would set up and pay for its own SimpleFIN account, and paste a setup token into `ktf` once. No household's connection would carry another's data.
+- CSV files would keep working for anyone who does not want a subscription.
+- `ktf` would protect the saved access URL like a password, and stay within SimpleFIN's daily request limit.
+
+[Data sources](DATA-SOURCES.md#simplefin-bridge) has the details.
+
+### Tiller
+
 **Tiller decision:** decide whether Tiller is still needed. Consider keeping it through one renewal season.
 
 ## K4 Amazon

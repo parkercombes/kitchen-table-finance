@@ -11,6 +11,7 @@ This project follows the Keep a Changelog format.
 - The same checks on every pull request.
 - Rules that block risky actions in coding sessions, and a hook that keeps a cloud session working while checks fail.
 - Draft acceptance tests for K1, waiting for approval.
+- SimpleFIN as an optional path in the roadmap, with one account for each household.
 
 ### Changed
 
