@@ -6,7 +6,7 @@ This page records what each source can supply. No source has been tested with `k
 
 ## Bank CSV files
 
-CSV files are the first source for bank and card transactions. Once a month, you download a file from each bank and put it in `inbox/`. `ktf` does the rest.
+CSV files are the first source for bank and card transactions. Once a month, you download a file for each account and put it in that account's folder in `inbox/`. `ktf` does the rest.
 
 ### What makes CSV files hard
 

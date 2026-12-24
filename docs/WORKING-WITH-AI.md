@@ -18,7 +18,7 @@ In short, an assistant may see the code and the settings, but not the money.
 
 ### How a task is handed over
 
-The maintainer approves what "done" means, then hands over a whole milestone instead of steering each step. None of this is set up yet; it is milestone K0 in the [roadmap](ROADMAP.md#k0-foundations).
+The maintainer approves what "done" means, then hands over a whole milestone instead of steering each step. The [roadmap](ROADMAP.md#k0-foundations) shows which parts are set up.
 
 1. The assistant writes a small set of acceptance tests, using made-up data. For example, two made-up bank files must produce one exact budget.
 2. The maintainer reads and approves the tests before any feature code is written.
@@ -26,6 +26,8 @@ The maintainer approves what "done" means, then hands over a whole milestone ins
 4. A separate agent, which did not write the code, reviews the change.
 5. The assistant opens one pull request with the test results, screenshots, decisions made, and known risks.
 6. The maintainer decides whether to merge.
+
+Until a milestone is built, `tests/acceptance/pending.txt` lists it, and its tests are expected to fail. Starting the milestone means removing that line. The rule that blocks editing a milestone's tests is added when the maintainer approves them.
 
 ### What keeps it safe
 
@@ -39,6 +41,8 @@ The maintainer approves what "done" means, then hands over a whole milestone ins
 | A sandbox on the maintainer's computer | Limits what a command can reach; required before real data is used |
 
 Deny rules match the text of a command, so they can miss an unusual way of doing the same thing. The other safeguards cover that gap.
+
+The blocked actions are listed in `.claude/settings.json`. The hook is `.claude/hooks/check_before_stop.py`, and it runs only in cloud sessions.
 
 ### Where work runs
 

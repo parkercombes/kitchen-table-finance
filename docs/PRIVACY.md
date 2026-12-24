@@ -2,7 +2,7 @@
 
 Last verified: 2026-12-23
 
-These rules apply to everyone who works on Kitchen Table Finance, including AI assistants. The privacy scan is planned and does not exist yet.
+These rules apply to everyone who works on Kitchen Table Finance, including AI assistants. `scripts/privacy_scan.py` checks for common mistakes, but a clean scan does not prove that a file is safe to publish.
 
 ## Never commit
 
@@ -13,6 +13,10 @@ These rules apply to everyone who works on Kitchen Table Finance, including AI a
 - Anyone's `settings.yaml`, `edits.jsonl`, or `KitchenTable.xlsx`.
 
 Use Alex, Sam, Example Bank, and round amounts in examples and tests.
+
+## Add your own terms to the scan
+
+Put real names, employers, and other private words in a file named `.privacy-denylist`, one on each line. Git ignores the file, and the scan reports only the location of a match, never the word. The checks on GitHub cannot see this file, so run `scripts/check.sh` before you push.
 
 ## Where private data lives
 

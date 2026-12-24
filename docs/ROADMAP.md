@@ -2,7 +2,7 @@
 
 Last verified: 2026-12-23
 
-**Next step:** K0-03, set up the project and its check command, after the maintainer gives the go-ahead to start coding. The [design brief](DESIGN-BRIEF.md) and all eight [decisions](DECISIONS.md) are approved.
+**Next step:** K0-06, the maintainer reads and approves the [K1 acceptance tests](../tests/acceptance/k1/README.md).
 
 Each milestone leaves something usable. Status is `todo`, `doing`, `done`, or `blocked`. An item is `done` only when its check passes.
 
@@ -22,10 +22,10 @@ Each milestone leaves something usable. Status is `todo`, `doing`, `done`, or `b
 |---|---|---|---|
 | K0-01 | Write the planning documentation | The documentation check passes | `done` |
 | K0-02 | Approve or change the design brief and ADR-0002 through ADR-0006 | The brief is approved and no ADR is `proposed` | `done` |
-| K0-03 | Create the Python package, `ktf` command, and `scripts/check.sh` | The tests, privacy scan, and documentation check pass on a clean copy | `todo` |
-| K0-04 | Run the checks on every pull request, and protect `main` | A pull request with a deliberately failing test cannot be merged | `todo` |
-| K0-05 | Add deny rules and the cloud session hook | Each blocked action is refused, and a broken test sends the session back | `todo` |
-| K0-06 | Write the K1 acceptance tests, with made-up data | The maintainer has read and approved each test, and the tests fail because K1 is not built | `todo` |
+| K0-03 | Create the Python package, `ktf` command, and `scripts/check.sh` | The tests, privacy scan, and documentation check pass on a clean copy | `done` |
+| K0-04 | Run the checks on every pull request, and protect `main` | A pull request with a deliberately failing test cannot be merged | `done` |
+| K0-05 | Add deny rules and the cloud session hook | Each blocked action is refused, and a broken test sends the session back | `done` |
+| K0-06 | Write the K1 acceptance tests, with made-up data | The maintainer has read and approved each test, and the tests fail because K1 is not built | `doing` |
 
 ## K1 First run
 
@@ -63,6 +63,18 @@ The maintainer chooses the account and downloads its CSV files. The files stay o
 | K3-06 | Compare the monthly budget with the maintainer's current reports | One finished month agrees, or each difference is explained | `todo` |
 
 **SimpleFIN decision:** use the time, failed imports, and corrections recorded in K2 and K3 to decide whether to add SimpleFIN. It can also be decided sooner if CSV files prove unworkable.
+
+### Optional: SimpleFIN
+
+This path is not scheduled. It starts only if the SimpleFIN decision is yes.
+
+- Each household would set up and pay for its own SimpleFIN account, and paste a setup token into `ktf` once. No household's connection would carry another's data.
+- CSV files would keep working for anyone who does not want a subscription.
+- `ktf` would protect the saved access URL like a password, and stay within SimpleFIN's daily request limit.
+
+[Data sources](DATA-SOURCES.md#simplefin-bridge) has the details.
+
+### Tiller
 
 **Tiller decision:** decide whether Tiller is still needed. Consider keeping it through one renewal season.
 

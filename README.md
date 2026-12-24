@@ -4,7 +4,7 @@ Last verified: 2026-12-23
 
 Kitchen Table Finance (`ktf`) will collect a household's bank transactions and Amazon orders, clean them up, and turn them into budget reports. It does this without a Tiller subscription. Your data stays in a folder on your own computer.
 
-**Status: planning.** This repository holds documentation only. No code exists yet, and every feature described here is planned. The [roadmap](docs/ROADMAP.md) records progress.
+**Status: early setup.** The project skeleton and its safety checks exist. The `ktf` command only prints its version and help, and every feature described here is planned. The [roadmap](docs/ROADMAP.md) records progress.
 
 ## Why it exists
 
@@ -31,6 +31,18 @@ Kitchen Table Finance (`ktf`) will collect a household's bank transactions and A
 - Store or ask for a bank or Amazon password.
 - Write to a Tiller workbook.
 - Get around a login check, two-factor prompt, or CAPTCHA. A person handles those.
+
+## Work on the code
+
+You need Python 3.10 or newer. In a copy of this repository, set up the project and run every check:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e '.[dev]'
+scripts/check.sh
+```
+
+The last line of a good run is `All checks passed`.
 
 ## Documentation
 
