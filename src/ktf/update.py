@@ -141,17 +141,25 @@ def _unmatched(typed: entered.Entered, transactions: list[bankfiles.Transaction]
     ]
 
 
-def _final(db: sqlite3.Connection, today: dt.date) -> dict[str, report.Line]:
-    """Return the total of each finished month, as the last update left it."""
+def _reported(db: sqlite3.Connection, today: dt.date) -> list[report.Month]:
+    """Return every month as the last update left it."""
     if ledger.meta(db, "history_start") is None:
-        return {}  # nothing has been worked out yet
-    months = report.monthly(db, today)
-    return {m.month: m.total for m in months if m.total.status.startswith("Final")}
+        return []  # nothing has been worked out yet
+    return report.monthly(db, today)
 
 
-def _changed(final: dict[str, report.Line], months: list[report.Month]) -> list[str]:
-    """Name each finished month whose total is different now, whatever the reason."""
-    return [
+def _changed(old: list[report.Month], months: list[report.Month]) -> list[str]:
+    """Name each month that is gone, and each finished month whose total is different now."""
+    final = {m.month: m.total for m in old if m.total.status.startswith("Final")}
+    gone = sorted({m.month for m in old} - {m.month for m in months})
+    named = []
+    if gone:
+        last = f" to {report.month_name(gone[-1])}" if len(gone) > 1 else ""
+        named.append(
+            f"The report no longer includes {report.month_name(gone[0])}{last}. "
+            "If you did not mean that, change `history_start` back in settings.yaml."
+        )
+    return named + [
         f"{month.title} was final with {money.show(final[month.month].spent)} spent. It is now "
         + ("withheld." if month.total.spent is None else f"{money.show(month.total.spent)}.")
         for month in months
@@ -183,7 +191,13 @@ def _run(db: sqlite3.Connection, home: Path, rules: settings.Settings, today: dt
     if before is not None:
         sheets, number, added = workbook.read(before)
         warnings = [f"The {name} is not kept. It is in backups/." for name in added]
-        if number >= newest:
+        if number > newest:  # ktf saves the log first, so the log can never be behind
+            raise Stop(
+                f"This {BOOK} is from update {number}, but the latest here is {newest}. It is from "
+                "before you started again, or edits.jsonl is an older copy. Put back the "
+                f"{BOOK} and edits.jsonl that belong together, or {FRESH_SHEET}."
+            )
+        if number == newest:
             published = ledger.recall(db, number)
             if published is None:  # the database was deleted, so work out what it held
                 _work_out(db, rules, kept, typed, today)
@@ -206,7 +220,7 @@ def _run(db: sqlite3.Connection, home: Path, rules: settings.Settings, today: dt
     _log(db, "read edits", started, len(changes))
 
     started = _now()
-    old, final = _transactions(db), _final(db, today)
+    old, earlier = _transactions(db), _reported(db, today)
     corrected = _corrected(db, typed)
     files = [*kept, *new]
     transactions, unreadable = bankfiles.combine(files, typed.amounts, rules, typed.separate)
@@ -223,8 +237,8 @@ def _run(db: sqlite3.Connection, home: Path, rules: settings.Settings, today: dt
 
     started = _now()
     months = report.monthly(db, today)
-    warnings += _changed(final, months)
-    number = max(newest, number) + 1
+    warnings += _changed(earlier, months)
+    number = newest + 1
     content = workbook.write(db, months, number)
     ledger.remember(db, number)
     if edits.read_edits(workbook.read(content)[0], ledger.snapshot(db), typed):
@@ -251,6 +265,15 @@ def _run(db: sqlite3.Connection, home: Path, rules: settings.Settings, today: dt
     for file in new:
         entered.write_safely(home / "archive" / file.account / file.name, file.content)
     db.execute("COMMIT")
+    late = book.read_bytes() if book.exists() else None
+    if late is not None and late != before:  # a person saved it in the last moment
+        time = dt.datetime.now().astimezone().strftime("%Y-%m-%d-%H%M%S")
+        name = f"KitchenTable-{time}-saved-during-update.xlsx"
+        entered.write_safely(home / "backups" / name, late)
+        warnings.append(
+            f"{BOOK} was saved during the update. That copy is backups/{name}. "
+            "Make its latest changes again in the new one."
+        )
     entered.write_safely(book, content)
     for file in arrived:
         os.unlink(file.inbox_path)

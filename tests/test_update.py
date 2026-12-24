@@ -867,3 +867,37 @@ def test_pending_rows_cannot_come_back_into_a_finished_month(home, new):
     settings(home, old, f"    leave_out: {new}\n")
     with pytest.raises(Stop, match="gave 0 transactions before and gives 1 now"):
         home.update()
+
+
+def test_a_spreadsheet_from_before_a_full_restart_is_refused(home):
+    home.put("Budget", "Groceries", "Monthly amount", 250)
+    home.update()
+    copy = home.book.read_bytes()
+    for name in ("KitchenTable.xlsx", "ledger.sqlite", "edits.jsonl"):
+        (home.folder / name).unlink()
+    home.update()
+    home.book.write_bytes(copy)
+    with pytest.raises(Stop, match="before you started again"):
+        home.update()
+
+
+def test_a_month_that_leaves_the_report_is_named(home):
+    settings(home, "2026-06-01", "2026-07-01")
+    [warning] = home.update().warnings
+    assert warning.startswith("The report no longer includes June 2026. If you did not mean that")
+    assert home.update().warnings == []
+
+
+def test_a_save_in_the_last_moment_is_kept(home, monkeypatch):
+    append = entered.append
+
+    def save_then_append(path, entry):
+        home.put("Transactions", "CITY POWER", "Notes", "Saved late")
+        append(path, entry)
+
+    monkeypatch.setattr(entered, "append", save_then_append)
+    [warning] = home.update().warnings
+    [kept] = (home.folder / "backups").glob("*-saved-during-update.xlsx")
+    assert kept.name in warning
+    saved = load_workbook(kept)["Transactions"].iter_rows(values_only=True)
+    assert any("Saved late" in row for row in saved)

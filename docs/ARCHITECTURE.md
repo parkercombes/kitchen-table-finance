@@ -121,7 +121,7 @@ The failures to fear are totals that look right and are not. These rules make pr
 - **Blank never means zero.** If an account's file, a balance, or a bill on the `Expected bills` sheet is missing, the report names it.
 - **No total is shown while money is unaccounted for.** For a finished month, the total is withheld if an account's data is missing, a statement difference is unexplained, an amount cannot be read, or a transaction has no category. The report says what to fix, and marks each category line as incomplete. If an account was not used that month, you confirm that on the review list.
 - **A month closes on the 10th of the next month.** Late charges are common, so the result is not final before then. The day can be changed in `settings.yaml`. An unfinished month shows spending so far, with no projection.
-- **Settings cannot rewrite the past.** An update stops if an earlier transaction would change or disappear, or if a kept bank file gives a different number of transactions than before, such as after a wrong edit to `settings.yaml`. Unknown settings are refused, not ignored.
+- **Settings cannot rewrite the past.** An update stops if an earlier transaction would change or disappear, or if a kept bank file gives a different number of transactions than before, such as after a wrong edit to `settings.yaml`. A later `history_start` is allowed, and `ktf` names the months that leave the report. Unknown settings are refused, not ignored.
 - **Reports start at the household's history start date**, which is the first day of a month. Averages, trends, and comparisons never use earlier months.
 
 ## The spreadsheet
@@ -151,7 +151,7 @@ An update works in this order:
 
 If the computer stops partway, the next update finishes the work without counting anything twice.
 
-An older copy of the spreadsheet is refused, because reading it could undo later edits. The one exception is the copy that the last update read, whose edits are already saved. `ktf` accepts it with a warning. The `About` sheet holds the number that shows which update wrote it.
+An older copy of the spreadsheet is refused, because reading it could undo later edits. The one exception is the copy that the last update read, whose edits are already saved. `ktf` accepts it with a warning. A copy from before you started again with new files is refused too. If you save the spreadsheet in the last moment of an update, that copy goes to `backups/` and `ktf` names it. The `About` sheet holds the number that shows which update wrote it.
 
 ### How a category is chosen
 
