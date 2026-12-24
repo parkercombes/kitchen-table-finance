@@ -31,7 +31,7 @@ Pay of 3,000.00 is income. The 200.00 credit card payment appears in both files 
 | 6 | If a bank renames a column, the import stops and names the file and the missing column. |
 | 7 | If some amounts cannot be read, everything else is still imported. Each unreadable amount goes to the review list with its file, line, and original text, and June's total is withheld. Once you type the correct amounts, the total appears. |
 | 8 | An unknown merchant goes to the review list, and June's total is withheld. Once you answer, the total appears. |
-| 9 | If the credit card has no transactions for June, usually because nobody downloaded its file, June's total is withheld. The message names the credit card and says it has no transactions. |
+| 9 | If the credit card has no transactions for June, usually because nobody downloaded its file, June's total is withheld. The message names the credit card and says it has no transactions. If you did not use the credit card that month, answer "No activity" on the review sheet and the total appears. If the file turns up later, its transactions are still counted. |
 | 10 | Your category change and note survive later updates, even if you sort the sheet. |
 | 11 | Renaming a category keeps its past transactions, rule, and budget. |
 | 12 | If someone changes a bank amount or deletes a row, the update stops and names the transaction. |
@@ -47,7 +47,7 @@ Pay of 3,000.00 is income. The 200.00 credit card payment appears in both files 
 ## Choices these tests fix in place
 
 - Each account has its own folder in `inbox/`, such as `inbox/Checking/`, because two accounts at one bank have identical columns.
-- An account counts as missing for a month when it has no transactions in that month. A file that stops partway through a month is not caught until statement balances are added in K2.
+- An account counts as missing for a month when it has no transactions in that month and you have not answered "No activity". A file that stops partway through a month is not caught until statement balances are added in K2.
 - You correct an unreadable amount by typing it in the `Answer` column of the `Review` sheet, with the same plus or minus sign the bank uses.
 - The commands are `ktf update` and `ktf serve`.
 - The sheet and column names are the ones used in [conftest.py](conftest.py).

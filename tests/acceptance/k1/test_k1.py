@@ -155,6 +155,20 @@ def test_09_a_missing_credit_card_file_withholds_the_total(new_home):
     [problem] = new_home.messages("Problem")
     assert "Credit card" in problem
     assert "no transactions" in problem.lower()
+    [question] = new_home.rows("Review")
+    assert "Credit card" in question["Question"]
+    assert "2026-06" in question["Question"]
+
+    new_home.edit("Review", lambda rows: [{**row, "Answer": "No activity"} for row in rows])
+    new_home.update()
+    assert new_home.rows("Review") == []
+    assert new_home.month()["Total"] == (136500, 118030, 18470)
+    assert new_home.total_status() == "Final"
+
+    # The answer never hides real spending if the file turns up later.
+    new_home.drop("Credit card", "june.csv", CARD_JUNE)
+    new_home.update()
+    assert new_home.month() == JUNE
 
 
 def test_10_my_category_change_survives_even_if_i_sort_the_sheet(june):

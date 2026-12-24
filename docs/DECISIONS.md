@@ -153,6 +153,8 @@ For a finished month, `ktf` shows no total while money is unaccounted for. It na
 
 An unreadable amount does not stop an import. `ktf` imports the other rows, puts the unreadable one on the review list, and withholds that month's total until a person supplies the amount. A missing column still stops the import, because then no row in the file can be trusted.
 
+An account with no transactions in a finished month also withholds the total, because `ktf` cannot tell an unused account from a missing file. A person can answer "No activity" on the review list. If transactions for that month arrive later, they are counted.
+
 ### Consequences
 
 A household sometimes waits for an answer or has to fix something first. Warnings are limited to one blocking problem and three notes a month, so that they stay worth reading.
