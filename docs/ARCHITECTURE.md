@@ -43,7 +43,7 @@ Every step records its result in a run log. A local dashboard shows that log.
 KitchenTableFinance/
   settings.yaml        accounts, owners, cutover dates, history start, closing day
   KitchenTable.xlsx    the spreadsheet you work in
-  inbox/               files waiting to be imported
+  inbox/               files waiting to be imported, in one folder per account
   archive/             original files after import
   edits.jsonl          a log of everything a person entered or changed
   ledger.sqlite        the database, which can be rebuilt

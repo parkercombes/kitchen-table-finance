@@ -10,6 +10,7 @@ This project follows the Keep a Changelog format.
 - An empty `ktf` command, and `scripts/check.sh`, which runs the tests, style check, privacy scan, and documentation check.
 - The same checks on every pull request.
 - Rules that block risky actions in coding sessions, and a hook that keeps a cloud session working while checks fail.
+- Draft acceptance tests for K1, waiting for approval.
 
 ### Changed
 

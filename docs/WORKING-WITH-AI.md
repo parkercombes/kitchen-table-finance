@@ -27,6 +27,8 @@ The maintainer approves what "done" means, then hands over a whole milestone ins
 5. The assistant opens one pull request with the test results, screenshots, decisions made, and known risks.
 6. The maintainer decides whether to merge.
 
+Until a milestone is built, `tests/acceptance/pending.txt` lists it, and its tests are expected to fail. Starting the milestone means removing that line. The rule that blocks editing a milestone's tests is added when the maintainer approves them.
+
 ### What keeps it safe
 
 | Safeguard | Purpose |
