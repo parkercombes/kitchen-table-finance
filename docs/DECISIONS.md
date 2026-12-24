@@ -199,7 +199,6 @@ A person sometimes answers one more question. If another such row arrives later,
 
 | ID | Question | Needed before |
 |---|---|---|
-| Q-02 | Which one bank or card should be imported first? | K2 |
 | Q-03 | Will the owner of each Amazon card supply its CSV files, or should orders supply the spending? | K4 |
 | Q-04 | May transaction descriptions be sent to an AI provider for suggestions? | K5 |
 | Q-05 | Do family members use Mac, Windows, or both? | K6 |

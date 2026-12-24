@@ -1,10 +1,27 @@
 {
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "excludedCommands": [
+      "git fetch *",
+      "git pull *",
+      "git push *",
+      "gh pr *",
+      "gh run *"
+    ],
+    "filesystem": {
+      "denyRead": [
+        "~/KitchenTableFinance"
+      ],
+      "denyWrite": [
+        "~/KitchenTableFinance"
+      ]
+    }
+  },
   "permissions": {
     "deny": [
       "Read(//**/KitchenTableFinance/**)",
-      "Read(//**/KitchenTable.xlsx)",
-      "Read(//**/ledger.sqlite*)",
-      "Read(//**/edits.jsonl)",
       "Read(//**/.env*)",
       "Read(/inbox/**)",
       "Read(/archive/**)",

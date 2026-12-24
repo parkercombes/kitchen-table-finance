@@ -1,8 +1,8 @@
 # Roadmap
 
-Last verified: 2026-12-23
+Last verified: 2026-12-24
 
-**Next step:** K2-00, which keeps coding sessions out of the private folder before any real bank file is used.
+**Next step:** K2-01, which checks what the main checking account's CSV download offers. It starts when the maintainer says so.
 
 Each milestone leaves something usable. Status is `todo`, `doing`, `done`, or `blocked`. An item is `done` only when its check passes.
 
@@ -41,11 +41,11 @@ This milestone needs no subscription and uses no real data. It is handed over as
 
 ## K2 One real account
 
-The maintainer chooses the account and downloads its CSV files. The files stay on the maintainer's computer, and coding sessions do not open them.
+The maintainer chose the main checking account as the first one, and downloads its CSV files. The files stay on the maintainer's computer, and coding sessions do not open them.
 
 | ID | Item | Done when | Status |
 |---|---|---|---|
-| K2-00 | Turn on the sandbox and block coding sessions from the private folder | A test command cannot read a dummy file in that folder | `todo` |
+| K2-00 | Turn on the sandbox and block coding sessions from the private folder | A test command cannot read a dummy file in that folder | `done` |
 | K2-01 | List the banks and cards you need and check what each CSV download offers | Each one's columns, history, and limits are recorded privately | `todo` |
 | K2-02 | Add the first real bank's format and the statement balance check | One finished month matches the statement's ending balance | `todo` |
 | K2-03 | Import past data from a Tiller download | Totals by account and month match the download | `todo` |
