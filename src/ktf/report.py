@@ -7,11 +7,12 @@ import datetime as dt
 import json
 import sqlite3
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ktf import money
-from ktf.bankfiles import key, tidy
+from ktf.bankfiles import key
 from ktf.ledger import by_rule, meta
+from ktf.money import tidy
 
 MOST_NOTES = 3
 
@@ -135,7 +136,8 @@ def _month(db: sqlite3.Connection, month: str, today: dt.date) -> Month:
 
     uncategorized = sum(category is None for _, _, category, _ in found)
     unreadable = db.execute(
-        "SELECT count(*) FROM unreadable_amounts WHERE substr(date, 1, 7) = ? AND date >= ?",
+        "SELECT count(*) FROM unreadable_amounts "
+        "WHERE substr(date, 1, 7) = ? AND date >= ? AND answer IS NULL",
         (month, start),
     ).fetchone()[0]
     silent = _silent_accounts(db, month)
@@ -167,6 +169,8 @@ def _month(db: sqlite3.Connection, month: str, today: dt.date) -> Month:
     closes = last_day(month) + dt.timedelta(days=int(meta(db, "closing_day")))
     if problems:
         status, total, difference = "Withheld", None, None
+        # A category line can be wrong for the same reason as the total, so it says so.
+        lines = [replace(line, status=f"Incomplete. {line.status}".strip()) for line in lines]
     elif today < closes:
         status = f"Not final until {closes}"
     else:
@@ -183,17 +187,18 @@ def _month(db: sqlite3.Connection, month: str, today: dt.date) -> Month:
 
 
 def ask(db: sqlite3.Connection, today: dt.date) -> None:
-    """Fill the review list with everything that only a person can answer."""
+    """List what only a person can answer, and the answers that a person may want to correct."""
     start = meta(db, "history_start")
-    items: list[tuple[str, str, str, dict]] = []
-    for id, account, date, description, text, file, line in db.execute(
-        "SELECT * FROM unreadable_amounts ORDER BY account, file, line"
+    items: list[tuple[str, str, str, dict, str | None]] = []
+    for id, account, date, description, text, file, line, _, answer in db.execute(
+        "SELECT * FROM unreadable_amounts WHERE date >= ? ORDER BY account, file, line", (start,)
     ):
         question = f"{file} line {line} ({account}, {date}, {description}): " + (
             f'the amount "{text}" cannot be read.' if text else "the amount is blank."
         )
         advice = "Type the correct amount, with the plus or minus sign this bank uses."
-        items.append((id, question, advice, {"kind": "amount"}))
+        given = None if answer is None else money.show(answer)
+        items.append((id, question, advice, {"kind": "amount"}, given))
     for month in months_between(start[:7], today.isoformat()[:7]):
         if today <= last_day(month):
             continue
@@ -201,7 +206,11 @@ def ask(db: sqlite3.Connection, today: dt.date) -> None:
             question = f"{account} has no transactions for {month}. Was it used that month?"
             advice = 'If its file is missing, import it. If it was not used, answer "No activity".'
             about = {"kind": "no activity", "account": account, "month": month}
-            items.append((key("Q", account, month), question, advice, about))
+            items.append((key("Q", account, month), question, advice, about, None))
+    for account, month in db.execute("SELECT account, month FROM unused_months ORDER BY month"):
+        question = f"{account} had no transactions for {month}. Was it used that month?"
+        about = {"kind": "no activity", "account": account, "month": month}
+        items.append((key("Q", account, month), question, "", about, "No activity"))
 
     rules = [
         {"text": text, "category": category}
@@ -225,8 +234,11 @@ def ask(db: sqlite3.Connection, today: dt.date) -> None:
         advice = "Two of your rules disagree. " if tied else ""
         advice += "Type a category. To cover future ones too, add a line to the Rules sheet."
         about = {"kind": "category", "transactions": [id for id, _, _ in group]}
-        items.append((key("Q", description), question, advice, about))
+        items.append((key("Q", description), question, advice, about, None))
     db.executemany(
-        "INSERT INTO review_items VALUES (?, ?, ?, ?)",
-        [(id, question, advice, json.dumps(about)) for id, question, advice, about in items],
+        "INSERT INTO review_items VALUES (?, ?, ?, ?, ?)",
+        [
+            (id, asked, advice, json.dumps(about), given)
+            for id, asked, advice, about, given in items
+        ],
     )

@@ -26,6 +26,8 @@ class Entered:
     unused: set[tuple[str, str]] = field(default_factory=set)  # account and month
     last_category: int = 0
     entries: int = 0
+    number: int = 0  # the update that added the last line
+    workbook: str = ""  # the digest of the spreadsheet that line was read from
 
     def apply(self, edit: dict) -> None:
         kind = edit["kind"]
@@ -41,9 +43,13 @@ class Entered:
             else:
                 place[edit["transaction"]] = edit["value"]
         elif kind == "amount":
-            self.amounts[edit["question"]] = edit["cents"]
+            if edit["cents"] is None:
+                self.amounts.pop(edit["question"], None)
+            else:
+                self.amounts[edit["question"]] = edit["cents"]
         elif kind == "no activity":
-            self.unused.add((edit["account"], edit["month"]))
+            place = (edit["account"], edit["month"])
+            (self.unused.add if edit["value"] else self.unused.discard)(place)
         else:
             raise ValueError(kind)
 
@@ -56,8 +62,10 @@ def load(path: Path) -> Entered:
         if not line:
             continue
         try:
-            for edit in json.loads(line)["edits"]:
+            entry = json.loads(line)
+            for edit in entry["edits"]:
                 entered.apply(edit)
+            entered.number, entered.workbook = entry["update"], entry["workbook"]
         except (ValueError, KeyError, TypeError):
             raise Stop(
                 f"edits.jsonl line {number} is damaged. Restore the file from your own backup."
@@ -67,19 +75,21 @@ def load(path: Path) -> Entered:
 
 
 def write_safely(path: Path, content: bytes) -> None:
-    """Write a whole file, or leave the old one as it was."""
+    """Write a whole file that only its owner can read, or leave the old one as it was."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.new")
-    with open(temporary, "wb") as file:
+    temporary.unlink(missing_ok=True)
+    with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
         file.write(content)
         file.flush()
         os.fsync(file.fileno())
     os.replace(temporary, path)
 
 
-def append(path: Path, edits: list[dict], at: str) -> None:
+def append(path: Path, entry: dict) -> None:
     """Add one line for this update. The earlier lines are kept exactly as they were."""
     earlier = path.read_bytes() if path.exists() else b""
-    if edits or not path.exists():
-        line = json.dumps({"at": at, "edits": edits}, ensure_ascii=False) + "\n" if edits else ""
-        write_safely(path, earlier + line.encode())
+    if entry["edits"]:
+        write_safely(path, earlier + (json.dumps(entry, ensure_ascii=False) + "\n").encode())
+    elif not path.exists():
+        write_safely(path, b"")

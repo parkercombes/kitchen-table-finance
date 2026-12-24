@@ -9,7 +9,7 @@ import time
 import pytest
 from openpyxl import load_workbook
 
-from ktf import bankfiles, entered, money, report, update, web
+from ktf import bankfiles, cli, entered, money, report, update, web
 from ktf.errors import Stop
 
 SETTINGS = """\
@@ -352,7 +352,7 @@ def test_amounts_are_read_exactly_or_not_at_all(text, cents):
 
 def test_edits_are_kept_as_one_line_per_update(home):
     lines = (home.folder / "edits.jsonl").read_text().splitlines()
-    assert [sorted(json.loads(line)) for line in lines] == [["at", "edits"]]
+    assert [sorted(json.loads(line)) for line in lines] == [["at", "edits", "update", "workbook"]]
     size = os.path.getsize(home.folder / "edits.jsonl")
     home.update()
     assert os.path.getsize(home.folder / "edits.jsonl") == size
@@ -371,3 +371,229 @@ def test_years_of_history_stay_quick(home):
     home.update()
     assert time.monotonic() - started < 30
     assert home.total().total.spent == 8000  # older months stay out of June
+
+
+# The cases below were found by an independent review of the first version.
+
+
+def test_an_older_spreadsheet_cannot_undo_later_edits(home):
+    copy = home.book.read_bytes()
+    home.put("Transactions", "CITY POWER", "Category", "Groceries")
+    home.update()
+    home.put("Budget", "Groceries", "Monthly amount", 250)
+    home.update()
+    home.book.write_bytes(copy)
+    with pytest.raises(Stop, match="older copy"):
+        home.update()
+    home.book.unlink()  # the way out that the message gives
+    home.update()
+    assert home.category("CITY POWER") == "Groceries"
+    assert home.total().total.budget == 25000
+
+
+def test_an_older_spreadsheet_is_noticed_even_without_the_database(home):
+    copy = home.book.read_bytes()
+    home.put("Budget", "Groceries", "Monthly amount", 250)
+    home.update()
+    home.book.write_bytes(copy)
+    (home.folder / "ledger.sqlite").unlink()
+    with pytest.raises(Stop, match="older copy"):
+        home.update()
+
+
+def test_the_newest_backup_can_be_put_back(home):
+    home.put("Transactions", "CITY POWER", "Notes", "Kept")
+    home.update()
+    newest = max((home.folder / "backups").iterdir(), key=lambda path: path.stat().st_mtime_ns)
+    home.book.write_bytes(newest.read_bytes())
+    home.update()
+    [power] = [r for r in home.rows("Transactions") if r["Description"] == "CITY POWER"]
+    assert power["Notes"] == "Kept"
+
+
+def test_an_edit_made_after_an_interrupted_update_is_not_ignored(home, monkeypatch):
+    home.put("Transactions", "CITY POWER", "Notes", "First")
+    real = entered.write_safely
+
+    def full(path, content):
+        if path == home.book:
+            raise OSError(28, "No space left on device")
+        real(path, content)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(update.entered, "write_safely", full)
+        with pytest.raises(OSError, match="No space"):
+            home.update()
+    home.put("Transactions", "CITY POWER", "Notes", None)
+    with pytest.raises(Stop, match="older copy"):
+        home.update()
+
+
+def test_a_typed_amount_can_be_corrected_and_cleared(home):
+    home.drop("bad.csv", HEADER + "06/08/2026,CORNER SHOP,-1O.00\n")
+    home.update()
+    question = home.rows("Review")[0]["ID"]
+    home.put("Review", question, "Answer", "-100.00")
+    home.update()
+    assert home.total().total.spent == 18000
+    home.put("Transactions", "CORNER SHOP", "Category", "Utilities")
+    home.put("Transactions", "CORNER SHOP", "Notes", "Milk")
+    home.update()
+    home.put("Answers", question, "Answer", -10)
+    home.update()
+    assert home.total().total.spent == 9000
+    [shop] = [r for r in home.rows("Transactions") if r["Description"] == "CORNER SHOP"]
+    assert (shop["Category"], shop["Notes"], shop["Amount"]) == ("Utilities", "Milk", -10)
+    home.put("Answers", question, "Answer", None)
+    home.update()
+    assert home.total().total.spent is None
+    assert [row["ID"] for row in home.rows("Review")] == [question]
+
+
+def test_a_no_activity_answer_can_be_withdrawn(home):
+    later = dt.date(2026, 8, 15)
+    home.update(later)
+    question = home.rows("Review")[0]["ID"]
+    home.put("Review", question, "Answer", "no activity")
+    home.update(later)
+    assert home.total(later, "2026-07").total.status == "Final"
+    home.put("Answers", question, "Answer", None)
+    home.update(later)
+    assert home.total(later, "2026-07").total.spent is None
+
+
+def settings(home, old, new):
+    path = home.folder / "settings.yaml"
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+@pytest.mark.parametrize(("old", "new"), [("negative", "positive"), ("%m/%d/%Y", "%d/%m/%Y")])
+def test_a_settings_change_cannot_rewrite_the_past(home, old, new):
+    settings(home, old, new)
+    with pytest.raises(Stop, match="settings.yaml was probably changed"):
+        home.update()
+
+
+def test_a_wrong_first_setting_can_be_fixed_by_starting_again(home):
+    home.put("Transactions", "CITY POWER", "Notes", "Belongs to the wrong version")
+    home.update()
+    settings(home, "negative", "positive")
+    home.book.unlink()
+    (home.folder / "ledger.sqlite").unlink()
+    result = home.update()
+    assert "1 earlier transactions no longer exist" in result.warnings[0]
+    assert home.total().total.spent == -8000
+    home.update()
+
+
+def test_a_bank_can_change_its_columns(home):
+    home.drop("july.csv", "Date,Description,Amt\n07/03/2026,CORNER MARKET,-7.00\n")
+    with pytest.raises(Stop, match="add a second format"):
+        home.update()
+    settings(home, "format: example-bank}", "format: [example-bank, newer]}")
+    with open(home.folder / "settings.yaml", "a", encoding="utf-8") as file:
+        file.write(
+            "  newer:\n    date: {column: Date, style: '%m/%d/%Y'}\n"
+            "    description: Description\n    amount: Amt\n    money_out: negative\n"
+        )
+    home.update()
+    assert home.total().total.spent == 8000
+    assert home.total(month="2026-07").total.spent == 700
+
+
+def test_pending_rows_are_left_out(home):
+    text = "Date,Description,Amount,Status\n07/01/2026,CORNER MARKET,-50.00,PENDING\n"
+    home.drop("july.csv", text + "07/02/2026,CORNER MARKET,-52.00,Posted\n")
+    settings(home, "format: example-bank}", "format: [example-bank]}")
+    with open(home.folder / "settings.yaml", "a", encoding="utf-8") as file:
+        file.write("    leave_out: {column: Status, values: [Pending]}\n")
+    with pytest.raises(Stop, match="Status"):  # the archived file has no such column
+        home.update()
+    settings(home, "    leave_out: {column: Status, values: [Pending]}\n", "")
+    settings(home, "[example-bank]", "[example-bank, status]")
+    with open(home.folder / "settings.yaml", "a", encoding="utf-8") as file:
+        file.write(
+            "  status:\n    date: {column: Date, style: '%m/%d/%Y'}\n"
+            "    description: Description\n    amount: Amount\n    money_out: negative\n"
+            "    leave_out: {column: Status, values: [Pending]}\n"
+        )
+    home.update()
+    assert home.total(month="2026-07").total.spent == 5200
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        (
+            "money_out: negative",
+            "money_out: negative\n    pending: Status",
+            "unknown setting `pending`",
+        ),
+        ("2026-06-01", "2026-06-10", "first day of a month"),
+        ("name: Checking", "name: 'Joint  Checking'", "plainer text"),
+    ],
+)
+def test_an_unclear_setting_stops_the_update(home, old, new, message):
+    settings(home, old, new)
+    with pytest.raises(Stop, match=message):
+        home.update()
+
+
+def test_swapped_category_names_with_other_changes_are_not_guessed_at(home):
+    home.add("Budget", Category="Utilities", Monthly_amount=70, Start_month="2026-06")
+    home.update()
+    home.put("Categories", "Groceries", "Name", "Swap")
+    home.put("Categories", "Utilities", "Name", "Groceries")
+    home.put("Categories", "Swap", "Name", "Utilities")
+    home.put("Budget", "Groceries", "Monthly amount", 120)
+    with pytest.raises(Stop, match="name of a different category"):
+        home.update()
+
+
+def test_text_that_a_spreadsheet_cannot_hold_is_cleaned(home):
+    home.drop("odd.csv", HEADER + "06/08/2026,CORNER \uffff\ufffe SHOP,-1.00\n")
+    home.update()
+    home.update()
+    assert home.category("CORNER SHOP") == "Groceries"
+
+
+def test_impossible_dates_and_amounts_are_caught(home):
+    home.drop("odd.csv", HEADER + "12/31/9999,CORNER SHOP,-1.00\n")
+    with pytest.raises(Stop, match="cannot be right"):
+        home.update()
+    home.drop("odd.csv", HEADER + "06/08/2026,CORNER SHOP,99999999999999999999.00\n")
+    home.update()
+    assert home.total().problem.startswith("1 amount cannot be read")
+
+
+def test_a_same_named_file_in_another_accent_encoding_is_kept_beside_the_first(home):
+    home.drop("relev\u00e9.csv", HEADER + "06/08/2026,CORNER SHOP,-1.00\n")
+    home.update()
+    home.drop("releve\u0301.csv", HEADER + "06/09/2026,CORNER SHOP,-2.00\n")
+    home.update()
+    home.update()
+    assert home.total().total.spent == 8300
+
+
+def test_private_files_can_be_read_only_by_their_owner(home):
+    home.update()
+    made = [path for path in home.folder.rglob("*") if path.is_file()]
+    loose = [p.name for p in made if p.stat().st_mode & 0o077 and p.name != "settings.yaml"]
+    assert loose == []
+
+
+def test_withheld_months_mark_each_line(home):
+    home.drop("odd.csv", HEADER + "06/08/2026,TOY SHOP,-500.00\n")
+    home.update()
+    assert all(line.status.startswith("Incomplete.") for line in home.total().lines)
+
+
+def test_a_failing_disk_gives_a_message(home, capsys):
+    (home.folder / "settings.yaml").chmod(0)
+    try:
+        assert cli.main(["--home", str(home.folder), "update"]) == 1
+    finally:
+        (home.folder / "settings.yaml").chmod(0o600)
+    assert "Permission denied" in capsys.readouterr().err

@@ -12,3 +12,13 @@ def stop_if(problems: list[str]) -> None:
         if len(problems) > 20:
             shown.append(f"- and {len(problems) - 20} more")
         raise Stop("\n".join(shown))
+
+
+START_AGAIN = (
+    "move KitchenTable.xlsx and ledger.sqlite out of the folder and update again. "
+    "ktf writes both again from archive/ and your saved edits"
+)
+FRESH_SHEET = (
+    "move KitchenTable.xlsx out of the folder and update again. "
+    "ktf writes a new one from your saved edits"
+)

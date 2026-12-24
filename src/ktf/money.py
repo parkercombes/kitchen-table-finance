@@ -7,6 +7,12 @@ import re
 from decimal import Decimal
 
 AMOUNT = re.compile(r"(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?|\.[0-9]{1,2}")
+MOST = 100_000_000_000  # a billion dollars in cents; more is a mistake, not an amount
+
+
+def tidy(text: str) -> str:
+    """Remove repeated spaces, and characters that a spreadsheet file cannot hold."""
+    return " ".join(re.sub("[\\x00-\\x1f\\x7f\\ud800-\\udfff\\ufffe\\uffff]", " ", text).split())
 
 
 def parse(text: str) -> int | None:
@@ -23,6 +29,8 @@ def parse(text: str) -> int | None:
     if not AMOUNT.fullmatch(match[3]):
         return None
     cents = int(Decimal(match[3].replace(",", "")) * 100)
+    if cents > MOST:
+        return None
     return -cents if negative or "-" in (match[1], match[2]) else cents
 
 
@@ -32,7 +40,7 @@ def from_cell(value: object) -> int | None:
         return parse(value)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    if not math.isfinite(value) or abs(value) > 1e11:
+    if not math.isfinite(value) or abs(value) * 100 > MOST:
         return None
     exact = Decimal(repr(value)) * 100
     cents = exact.to_integral_value()

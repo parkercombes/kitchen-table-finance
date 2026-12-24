@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from pathlib import Path
 
-from ktf.bankfiles import BankFile, Transaction, Unreadable, tidy
+from ktf.bankfiles import BankFile, Transaction, Unreadable
 from ktf.entered import Entered
-from ktf.errors import Stop
+from ktf.errors import START_AGAIN, Stop
+from ktf.money import tidy
 from ktf.settings import Settings
 
 VERSION = 1
@@ -33,9 +34,9 @@ CREATE TABLE transactions (
   cents INTEGER NOT NULL, category TEXT REFERENCES categories, notes TEXT, position INTEGER);
 CREATE TABLE unreadable_amounts (
   id TEXT PRIMARY KEY, account TEXT REFERENCES accounts, date TEXT, description TEXT, text TEXT,
-  file TEXT, line INTEGER);
+  file TEXT, line INTEGER, sign INTEGER, answer INTEGER);
 CREATE TABLE unused_months (account TEXT, month TEXT, PRIMARY KEY (account, month));
-CREATE TABLE review_items (id TEXT PRIMARY KEY, question TEXT, suggestion TEXT, about TEXT);
+CREATE TABLE review_items (id TEXT PRIMARY KEY, question TEXT, suggestion TEXT, about TEXT, answer TEXT);
 CREATE TABLE published (number INTEGER PRIMARY KEY, content TEXT);
 CREATE TABLE job_runs (
   id INTEGER PRIMARY KEY, step TEXT, started TEXT, ended TEXT, status TEXT, count INTEGER,
@@ -49,13 +50,13 @@ class Published:
     """What the spreadsheet held when `ktf` last wrote it."""
 
     rows: dict[str, dict]  # transaction ID to its row
-    questions: dict[str, dict]  # question ID to what it is about
-    names: dict[str, str]  # category ID to its name at the time
+    questions: dict[str, dict]  # question ID to what it is about, and any answer
 
 
 def connect(path: Path) -> sqlite3.Connection:
     """Open the database for an update. Only one update can run at a time."""
     db = sqlite3.connect(path, isolation_level=None, timeout=2)
+    path.chmod(0o600)
     try:
         version = db.execute("PRAGMA user_version").fetchone()[0]
         db.execute("BEGIN IMMEDIATE")
@@ -93,7 +94,10 @@ def check_nothing_was_lost(db: sqlite3.Connection, kept: list[BankFile], entries
     for account, name, digest in db.execute("SELECT account, name, digest FROM imported_files"):
         if here.get((account, name)) != digest:
             state = "was changed" if (account, name) in here else "is missing"
-            raise Stop(f"archive/{account}/{name} {state}. Restore it from your backup.")
+            raise Stop(
+                f"archive/{account}/{name} {state}. Restore it from your backup. "
+                f"If you removed it on purpose, {START_AGAIN}."
+            )
 
 
 def by_rule(rules: list[dict], description: str) -> set[str]:
@@ -121,7 +125,8 @@ def save(
     if lost:
         raise Stop(
             f"{lost} transactions that you edited are no longer in your bank files. "
-            "Check whether settings.yaml or archive/ was changed, and change it back."
+            "Check whether settings.yaml or archive/ was changed, and change it back. "
+            f"If the change was right, {START_AGAIN}."
         )
     for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall():
         if table not in KEPT:
@@ -155,8 +160,8 @@ def save(
         rows.append((t.id, t.account, t.date, t.description, t.cents, category, note, position))
     many("INSERT INTO transactions VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
     many(
-        "INSERT INTO unreadable_amounts VALUES (?, ?, ?, ?, ?, ?, ?)",
-        [(u.id, u.account, u.date, u.description, u.text, u.file, u.line) for u in unreadable],
+        "INSERT INTO unreadable_amounts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [astuple(item) for item in unreadable],
     )
     many("INSERT INTO unused_months VALUES (?, ?)", sorted(entered.unused))
     db.execute(
@@ -177,38 +182,25 @@ def sheet_rows(db: sqlite3.Connection) -> list[dict]:
 
 
 def snapshot(db: sqlite3.Connection) -> Published:
-    questions = db.execute("SELECT id, about FROM review_items")
+    questions = db.execute("SELECT id, about, answer FROM review_items")
     return Published(
         {row["id"]: row for row in sheet_rows(db)},
-        {id: json.loads(about) for id, about in questions},
-        dict(db.execute("SELECT id, name FROM categories")),
+        {id: {**json.loads(about), "answer": answer} for id, about, answer in questions},
     )
 
 
 def remember(db: sqlite3.Connection, number: int) -> None:
-    """Keep what this spreadsheet and the one before it held.
-
-    If an update is interrupted, the older spreadsheet is still in place, and its rows must be
-    compared with what it was given.
-    """
+    """Keep what this spreadsheet holds, so that the next update can find what a person changed."""
     now = snapshot(db)
-    content = json.dumps(
-        {"rows": list(now.rows.values()), "questions": now.questions, "names": now.names}
-    )
+    content = json.dumps({"rows": list(now.rows.values()), "questions": now.questions})
+    db.execute("DELETE FROM published")
     db.execute("INSERT INTO published VALUES (?, ?)", (number, content))
-    db.execute("DELETE FROM published WHERE number < ?", (number - 1,))
 
 
-def recall(db: sqlite3.Connection, number: int | None) -> Published | None:
-    """Return what a spreadsheet was given, using the latest one if its number is unknown."""
-    latest = db.execute("SELECT max(number) FROM published").fetchone()[0]
-    if latest is None or (number or 0) > latest:
-        return None
+def recall(db: sqlite3.Connection, number: int) -> Published | None:
+    """Return what a spreadsheet was given, or None if this database did not write it."""
     found = db.execute("SELECT content FROM published WHERE number = ?", (number,)).fetchone()
-    found = (
-        found or db.execute("SELECT content FROM published WHERE number = ?", (latest,)).fetchone()
-    )
+    if found is None:
+        return None
     content = json.loads(found[0])
-    return Published(
-        {row["id"]: row for row in content["rows"]}, content["questions"], content["names"]
-    )
+    return Published({row["id"]: row for row in content["rows"]}, content["questions"])

@@ -71,6 +71,14 @@ def main(argv: list[str] | None = None) -> int:
         saved = ", and nothing was saved" if given.command == "update" else ""
         print(f"ktf stopped{saved}.\n{stop}", file=sys.stderr)
         return 1
+    except OSError as error:
+        where = f" ({error.filename})" if error.filename else ""
+        print(
+            f"ktf stopped: {error.strerror or error}{where}. Fix this, then run it again. "
+            "Nothing is counted twice.",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 

@@ -6,10 +6,10 @@ import datetime as dt
 import re
 
 from ktf import money
-from ktf.bankfiles import tidy
 from ktf.entered import Entered
-from ktf.errors import stop_if
+from ktf.errors import FRESH_SHEET, stop_if
 from ktf.ledger import Published
+from ktf.money import tidy
 
 TYPES = {"expense": "Expense", "income": "Income", "transfer": "Transfer"}
 TAKEN = {"total", "problem", "note"}  # other lines on the Monthly sheet use these names
@@ -48,9 +48,8 @@ class Reader:
         self.entered = entered
         self.problems: list[str] = []
         self.edits: list[dict] = []
-        # Other sheets may still show the name that a category had before a rename.
+        # Other sheets still show a category's old name in the update that renames it.
         self.old_names = {row["name"].casefold(): row["id"] for row in entered.categories}
-        self.old_names |= {name.casefold(): id for id, name in before.names.items()}
         self.categories: list[dict] = []
 
     def read(self) -> list[dict]:
@@ -64,6 +63,7 @@ class Reader:
         self._read_budget()
         self._read_bills()
         self._read_answers()
+        self._read_corrections()
         self._check_removed_categories()
         stop_if(self.problems)
         return self.edits
@@ -105,8 +105,8 @@ class Reader:
             if id not in seen:
                 self.problems.append(
                     f"A transaction was deleted: {was['date']}, {was['account']}, "
-                    f"{was['description']}, {money.show(was['cents'])}. Put it back, or restore "
-                    "a copy from backups/."
+                    f"{was['description']}, {money.show(was['cents'])}. Put it back, or "
+                    f"{FRESH_SHEET}."
                 )
 
     def _read_categories(self) -> None:
@@ -156,8 +156,14 @@ class Reader:
     def _category(self, name: str, where: str) -> str | None:
         """Find a category by its name now, or by its name before a rename."""
         found = self.new_names.get(name.casefold())
-        if found is None and self.old_names.get(name.casefold()) in self.types:
-            found = self.old_names[name.casefold()]
+        old = self.old_names.get(name.casefold())
+        if found and old in self.types and found != old:
+            self.problems.append(
+                f"{where}: {name} is now the name of a different category, so this is unclear. "
+                "Rename categories in one update, and change this line in the next."
+            )
+            return None
+        found = found or (old if old in self.types else None)
         if found is None:
             self.problems.append(f"{where}: {name or 'a blank'} is not on the Categories sheet.")
         return found
@@ -178,15 +184,9 @@ class Reader:
             if note != text(was["notes"]) and note != (self.entered.notes.get(id) or ""):
                 self.edits.append({"kind": "note", "transaction": id, "value": note or None})
 
-    def _names_before(self) -> dict[str, set[str]]:
-        found = {row["id"]: {row["name"].casefold()} for row in self.entered.categories}
-        for id, name in self.before.names.items():
-            found.setdefault(id, set()).add(name.casefold())
-        return found
-
     def _read_rules(self) -> None:
+        old = {row["id"]: row["name"].casefold() for row in self.entered.categories}
         before = {row["text"].casefold(): row["category"] for row in self.entered.rules}
-        old = self._names_before()
         rows, seen = [], set()
         for row in self.sheets["Rules"]:
             where = f"Rules row {row['row']}"
@@ -198,7 +198,7 @@ class Reader:
                 self.problems.append(f"{where}: {wanted} is listed twice.")
             seen.add(wanted.casefold())
             same = before.get(wanted.casefold())
-            if same in self.types and name.casefold() in old[same]:
+            if same in self.types and name.casefold() == old[same]:
                 category = same  # not changed, even if the category was renamed
             else:
                 category = self._category(name, where)
@@ -206,11 +206,10 @@ class Reader:
         self._table("rules", rows)
 
     def _read_budget(self) -> None:
-        old = self._names_before()
+        old = {row["id"]: row["name"].casefold() for row in self.entered.categories}
         before = {
-            (name, row["start"]): row["category"]
+            (old[row["category"]], row["start"], row["cents"]): row["category"]
             for row in self.entered.budget
-            for name in old[row["category"]]
         }
         rows, seen = [], set()
         for row in self.sheets["Budget"]:
@@ -222,7 +221,7 @@ class Reader:
                 self.problems.append(f"{where}: the monthly amount is blank or cannot be read.")
             if start is None:
                 self.problems.append(f"{where}: the start month must look like 2026-06.")
-            category = before.get((name.casefold(), start))
+            category = before.get((name.casefold(), start, cents))  # an unchanged line
             if category not in self.types:
                 category = self._category(name, where)
             if category and self.types[category] != "Expense":
@@ -269,28 +268,59 @@ class Reader:
             id = text(row["ID"])
             where = f"Review row {row['row']}"
             about = self.before.questions.get(id)
-            if about is None:
+            if about is None or about["answer"] is not None:
                 self.problems.append(f"{where}: this question is out of date. Clear the answer.")
             elif about["kind"] == "amount":
                 cents = money.from_cell(row["Answer"])
                 if cents is None:
                     self.problems.append(f"{where}: the amount {answer} cannot be read.")
-                elif self.entered.amounts.get(id) != cents:
+                else:
                     self.edits.append({"kind": "amount", "question": id, "cents": cents})
             elif about["kind"] == "no activity":
                 if answer.casefold().strip('."') != "no activity":
                     self.problems.append(f'{where}: the answer must be "No activity".')
-                elif (about["account"], about["month"]) not in self.entered.unused:
-                    self.edits.append(about)
+                else:
+                    self._used(about, "No activity")
             else:
                 category = self._category(answer, where)
                 for transaction in about["transactions"]:
                     # A choice made on the Transactions sheet is more specific, so it wins.
-                    if transaction in self.chosen or transaction in self.entered.chosen:
+                    if transaction in self.chosen:
                         continue
                     self.edits.append(
                         {"kind": "category", "transaction": transaction, "value": category}
                     )
+
+    def _used(self, about: dict, value: str | None) -> None:
+        place = {"account": about["account"], "month": about["month"]}
+        self.edits.append({"kind": "no activity", **place, "value": value})
+
+    def _read_corrections(self) -> None:
+        """Read the Answers sheet, where an earlier answer can be changed or cleared."""
+        left = {id for id, about in self.before.questions.items() if about["answer"] is not None}
+        for row in self.sheets["Answers"]:
+            where = f"Answers row {row['row']}"
+            id, answer = text(row["ID"]), text(row["Answer"])
+            if id not in left:
+                self.problems.append(f"{where} was not written by ktf, or appears twice.")
+                continue
+            left.remove(id)
+            about = self.before.questions[id]
+            if about["kind"] == "amount":
+                cents = money.from_cell(row["Answer"])
+                if answer and cents is None:
+                    self.problems.append(f"{where}: the amount {answer} cannot be read.")
+                elif cents != money.parse(about["answer"]):
+                    self.edits.append({"kind": "amount", "question": id, "cents": cents})
+            elif not answer:
+                self._used(about, None)
+            elif answer.casefold().strip('."') != "no activity":
+                self.problems.append(f'{where}: write "No activity", or clear the answer.')
+        if left:
+            self.problems.append(
+                "A row was deleted from the Answers sheet. Put it back. To be asked again, "
+                "clear its answer instead."
+            )
 
     def _check_removed_categories(self) -> None:
         """A category cannot go while a person's own choices still use it."""

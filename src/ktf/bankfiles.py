@@ -7,26 +7,22 @@ import datetime as dt
 import hashlib
 import io
 import json
-import re
+import unicodedata
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ktf import money
 from ktf.errors import Stop, stop_if
-from ktf.settings import Settings
+from ktf.money import tidy
+from ktf.settings import Format, Settings
 
 
 def key(prefix: str, *parts: object) -> str:
     """Make an ID that depends only on its parts, so that a rebuild gives the same one."""
     text = json.dumps(parts, ensure_ascii=False)
     return prefix + hashlib.sha256(text.encode()).hexdigest()[:16]
-
-
-def tidy(text: str) -> str:
-    """Remove control characters and repeated spaces."""
-    return " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", text).split())
 
 
 @dataclass(frozen=True)
@@ -44,6 +40,7 @@ class BankFile:
     name: str
     digest: str
     rows: tuple[Row, ...]
+    sign: int
     content: bytes
     inbox_path: Path | None = None
 
@@ -66,10 +63,36 @@ class Unreadable:
     text: str
     file: str
     line: int
+    sign: int  # turns the bank's sign into ours
+    answer: int | None  # what a person typed, as the bank signs it
 
 
-def read(content: bytes, account: str, name: str, settings: Settings) -> tuple[Row, ...]:
-    layout = settings.accounts[account]
+def _layout(header: list[str], formats: tuple[Format, ...], where: str) -> Format:
+    """Find the format whose columns are all in this file."""
+    fits = [f for f in formats if all(header.count(column) == 1 for column in f.columns)]
+    if len(fits) > 1:
+        # A format that also names every column of the others describes the file more fully.
+        fullest = max(fits, key=lambda layout: len(layout.columns))
+        others = [set(layout.columns) for layout in fits if layout is not fullest]
+        if all(columns < set(fullest.columns) for columns in others):
+            return fullest
+        names = " and ".join(layout.name for layout in fits)
+        raise Stop(f"{where} fits more than one format: {names}. Use formats that differ.")
+    if fits:
+        return fits[0]
+    problems = []
+    for column in formats[-1].columns:
+        if header.count(column) != 1:
+            found = "is missing" if column not in header else "appears twice"
+            problems.append(f"the column `{column}` {found}")
+    raise Stop(
+        f"{where}: {' and '.join(problems)}. The file has: {', '.join(header) or 'nothing'}. "
+        "If the bank changed its file, add a second format for this account in settings.yaml, "
+        "and keep the first."
+    )
+
+
+def read(content: bytes, account: str, name: str, settings: Settings) -> tuple[list[Row], int]:
     where = f"{account}/{name}"
     try:
         text = content.decode("utf-8-sig")
@@ -80,14 +103,7 @@ def read(content: bytes, account: str, name: str, settings: Settings) -> tuple[R
     problems: list[str] = []
     try:
         header = [column.strip() for column in next(reader, [])]
-        for column in layout.columns:
-            if header.count(column) != 1:
-                found = "is missing" if column not in header else "appears twice"
-                problems.append(
-                    f"{where}: the column `{column}` {found}. "
-                    f"The file has: {', '.join(header) or 'nothing'}."
-                )
-        stop_if(problems)
+        layout = _layout(header, settings.accounts[account], where)
         for fields in reader:
             line = reader.line_num
             if not any(field.strip() for field in fields):
@@ -100,6 +116,10 @@ def read(content: bytes, account: str, name: str, settings: Settings) -> tuple[R
                 )
                 continue
             values = dict(zip(header, fields))
+            if layout.left_out:
+                column, skipped = layout.left_out
+                if values[column].strip().casefold() in skipped:
+                    continue
             try:
                 read_as = dt.datetime.strptime(  # noqa: DTZ007 - a bank date has no time zone
                     values[layout.date].strip(), layout.date_style
@@ -110,20 +130,23 @@ def read(content: bytes, account: str, name: str, settings: Settings) -> tuple[R
                 )
                 continue
             date = read_as.date()
+            if not 1990 <= date.year <= 2099:
+                problems.append(f"{where} line {line}: the date {date} cannot be right")
+                continue
             shown = tidy(values[layout.amount])
             description = tidy(values[layout.description]) or "(no description)"
             rows.append(Row(line, date.isoformat(), description, money.parse(shown), shown))
     except csv.Error as error:
         raise Stop(f"{where} line {reader.line_num} is not valid CSV: {error}.") from None
     stop_if(problems)
-    return tuple(rows)
+    return rows, layout.sign
 
 
 def _open(path: Path, account: str, settings: Settings, new: bool) -> BankFile:
     content = path.read_bytes()
-    rows = read(content, account, path.name, settings)
+    rows, sign = read(content, account, path.name, settings)
     digest = hashlib.sha256(content).hexdigest()
-    return BankFile(account, path.name, digest, rows, content, path if new else None)
+    return BankFile(account, path.name, digest, tuple(rows), sign, content, path if new else None)
 
 
 def scan(folder: Path, settings: Settings, new: bool = False) -> list[BankFile]:
@@ -140,7 +163,8 @@ def scan(folder: Path, settings: Settings, new: bool = False) -> list[BankFile]:
             )
             continue
         paths = [path for path in sorted(place.iterdir()) if not path.name.startswith((".", "~$"))]
-        if paths and place.name not in settings.accounts:
+        account = unicodedata.normalize("NFC", place.name)
+        if paths and account not in settings.accounts:
             problems.append(
                 f"{folder.name}/{place.name} has files, but settings.yaml has no such account"
             )
@@ -150,11 +174,16 @@ def scan(folder: Path, settings: Settings, new: bool = False) -> list[BankFile]:
                 problems.append(f"{folder.name}/{place.name}/{path.name} is not a CSV file")
                 continue
             try:
-                files.append(_open(path, place.name, settings, new))
+                files.append(_open(path, account, settings, new))
             except Stop as error:
                 problems.append(str(error).removeprefix("- "))
     stop_if(problems)
     return files
+
+
+def _plain(name: str) -> str:
+    """Some disks treat names as the same if they differ only in capitals or accent encoding."""
+    return unicodedata.normalize("NFC", name).casefold()
 
 
 def choose_new(arrived: Iterable[BankFile], kept: list[BankFile]) -> list[BankFile]:
@@ -170,13 +199,11 @@ def choose_new(arrived: Iterable[BankFile], kept: list[BankFile]) -> list[BankFi
                 f"{file.account}/{file.name} is the same file as {same[0].account}/{same[0].name}. "
                 "Check which account it belongs to."
             )
-        taken = {other.name.casefold() for other in others if other.account == file.account}
-        if file.name.casefold() in taken:
+        taken = {_plain(other.name) for other in others if other.account == file.account}
+        if _plain(file.name) in taken:
             path = Path(file.name)
             name = f"{path.stem}-{file.digest[:8]}{path.suffix}"
-            file = BankFile(
-                file.account, name, file.digest, file.rows, file.content, file.inbox_path
-            )
+            file = replace(file, name=name)
         chosen.append(file)
     return chosen
 
@@ -192,7 +219,6 @@ def combine(
     most: Counter[tuple[str, str, str, int]] = Counter()
     unreadable: dict[str, Unreadable] = {}
     for file in sorted(files, key=lambda file: (file.account, file.name)):
-        sign = settings.accounts[file.account].sign
         here: Counter[tuple[str, str, str, int]] = Counter()
         unclear: Counter[tuple[str, str, str]] = Counter()
         for row in file.rows:
@@ -202,13 +228,15 @@ def combine(
                 unclear[same] += 1
                 question = key("A", file.account, *same, unclear[same])
                 cents = typed.get(question)
+                unreadable.setdefault(
+                    question,
+                    Unreadable(
+                        question, file.account, *same, file.name, row.line, file.sign, cents
+                    ),
+                )
                 if cents is None:
-                    unreadable.setdefault(
-                        question,
-                        Unreadable(question, file.account, *same, file.name, row.line),
-                    )
                     continue
-            here[(file.account, row.date, row.description, cents * sign)] += 1
+            here[(file.account, row.date, row.description, cents * file.sign)] += 1
         most |= here
     transactions = [
         Transaction(key("T", *facts, copy), *facts)

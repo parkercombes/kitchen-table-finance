@@ -4,19 +4,18 @@ from __future__ import annotations
 
 import datetime as dt
 import io
-import re
 import sqlite3
 import zipfile
+from xml.etree.ElementTree import ParseError
 
 from openpyxl import Workbook, load_workbook
-from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.worksheet import Worksheet
 
-from ktf.errors import Stop
+from ktf.errors import FRESH_SHEET, Stop
 from ktf.ledger import sheet_rows
 from ktf.report import Month
 
@@ -26,6 +25,7 @@ SHEETS = {
         "Month": 10, "Line": 24, "Budget": 13, "Spent": 13, "Difference": 13, "Status": 80,
     },
     "Review": {"Question": 80, "Suggestion": 60, "Answer*": 22, "ID": 20},
+    "Answers": {"Question": 80, "Answer*": 22, "ID": 20},
     "Transactions": {
         "Date": 12, "Account": 18, "Description": 44, "Amount": 13, "Category*": 22,
         "Notes*": 32, "ID": 20,
@@ -37,10 +37,17 @@ SHEETS = {
     },
     "Categories": {"ID": 8, "Name*": 24, "Group*": 20, "Type*": 12},
     "Rules": {"Text*": 40, "Category*": 24},
+    "About": {"Item": 24, "Detail": 90},
 }  # fmt: skip
 MONEY = {"Budget", "Spent", "Amount", "Monthly amount", "Usual amount"}
 TEXT = {"Month", "Start month", "End month", "Months due", "ID", "Answer"}
-STAMP = "ktf update "
+STAMP = "Update number"
+HELP = [
+    ("Green headings", "You can change these columns. Gray ones belong to ktf."),
+    ("Answers", "Change an answer to correct it, or clear it to be asked again."),
+    ("New categories", "Leave the ID blank. To rename a category, change only its name."),
+    ("Extra sheets, columns", "These are not kept. Put your own work in another file."),
+]
 
 
 def _add(sheet: Worksheet, columns: list[str], values: list[object]) -> None:
@@ -50,7 +57,7 @@ def _add(sheet: Worksheet, columns: list[str], values: list[object]) -> None:
             continue
         cell = sheet.cell(row, number)
         if isinstance(value, str):
-            cell.value = ILLEGAL_CHARACTERS_RE.sub(" ", value)
+            cell.value = value
             cell.data_type = "s"  # bank text that starts with "=" must never become a formula
         else:
             cell.value = value
@@ -60,7 +67,7 @@ def _add(sheet: Worksheet, columns: list[str], values: list[object]) -> None:
             cell.number_format = "+#,##0.00;-#,##0.00;0.00"
         elif column == "Date":
             cell.number_format = "yyyy-mm-dd"
-        elif column in ("Question", "Suggestion", "Status"):
+        elif column in ("Question", "Suggestion", "Status", "Detail"):
             cell.alignment = Alignment(wrap_text=True, vertical="top")
 
 
@@ -68,7 +75,9 @@ def _dollars(cents: int | None) -> float | None:
     return None if cents is None else cents / 100
 
 
-def _content(db: sqlite3.Connection, months: list[Month]) -> dict[str, list[list[object]]]:
+def _content(
+    db: sqlite3.Connection, months: list[Month], number: int
+) -> dict[str, list[list[object]]]:
     names = dict(db.execute("SELECT id, name FROM categories"))
     monthly: list[list[object]] = []
     for month in months:
@@ -83,9 +92,18 @@ def _content(db: sqlite3.Connection, months: list[Month]) -> dict[str, list[list
         "Review": [
             [question, suggestion, None, id]
             for id, question, suggestion in db.execute(
-                "SELECT id, question, suggestion FROM review_items ORDER BY rowid"
+                "SELECT id, question, suggestion FROM review_items "
+                "WHERE answer IS NULL ORDER BY rowid"
             )
         ],
+        "Answers": [
+            [question, answer, id]
+            for id, question, answer in db.execute(
+                "SELECT id, question, answer FROM review_items "
+                "WHERE answer IS NOT NULL ORDER BY rowid"
+            )
+        ],
+        "About": [[STAMP, number], *map(list, HELP)],
         "Transactions": [
             [
                 dt.date.fromisoformat(row["date"]),
@@ -128,8 +146,7 @@ def _content(db: sqlite3.Connection, months: list[Month]) -> dict[str, list[list
 def write(db: sqlite3.Connection, months: list[Month], number: int) -> bytes:
     book = Workbook()
     book.remove(book.active)
-    book.properties.keywords = f"{STAMP}{number}"
-    content = _content(db, months)
+    content = _content(db, months, number)
     for name, widths in SHEETS.items():
         sheet = book.create_sheet(name)
         columns = [column.rstrip("*") for column in widths]
@@ -167,26 +184,36 @@ def write(db: sqlite3.Connection, months: list[Month], number: int) -> bytes:
     return out.getvalue()
 
 
-def read(content: bytes) -> tuple[dict[str, list[dict]], int | None, list[str]]:
-    """Return each sheet's rows, the update that wrote the file, and any sheets a person added.
+def read(content: bytes) -> tuple[dict[str, list[dict]], int, list[str]]:
+    """Return each sheet's rows, the update that wrote the file, and anything a person added.
 
     Each row also holds its row number under "row".
     """
     try:
         book = load_workbook(io.BytesIO(content), data_only=True)
-    except (InvalidFileException, zipfile.BadZipFile, KeyError, ValueError, OSError) as error:
+    except (
+        InvalidFileException,
+        zipfile.BadZipFile,
+        KeyError,
+        ValueError,
+        OSError,
+        ParseError,
+    ) as error:
         raise Stop(
-            f"KitchenTable.xlsx cannot be read ({error}). Restore a copy from backups/."
+            f"KitchenTable.xlsx cannot be read ({error}). To replace it, {FRESH_SHEET}."
         ) from None
     sheets: dict[str, list[dict]] = {}
+    added = [f"sheet {name}" for name in book.sheetnames if name not in SHEETS]
     for name, widths in SHEETS.items():
         if name == "Monthly":
             continue
         if name not in book.sheetnames:
-            raise Stop(f"The {name} sheet is missing. Restore a copy from backups/.")
+            raise Stop(f"The {name} sheet is missing. Put it back, or {FRESH_SHEET}.")
         rows = book[name].iter_rows(values_only=True)
         header = [str(cell).strip() if cell is not None else "" for cell in next(rows, [])]
-        for column in (column.rstrip("*") for column in widths):
+        columns = [column.rstrip("*") for column in widths]
+        added += [f"{name} column {extra}" for extra in header if extra and extra not in columns]
+        for column in columns:
             if header.count(column) != 1:
                 state = "is missing" if column not in header else "appears twice"
                 raise Stop(f"The {name} sheet's column `{column}` {state}. Put it back.")
@@ -195,6 +222,7 @@ def read(content: bytes) -> tuple[dict[str, list[dict]], int | None, list[str]]:
             for number, row in enumerate(rows, 2)
             if any(str(cell).strip() for cell in row if cell is not None)
         ]
-    stamp = re.fullmatch(STAMP + r"(\d+)", book.properties.keywords or "")
-    added = [name for name in book.sheetnames if name not in SHEETS]
-    return sheets, int(stamp[1]) if stamp else None, added
+    stamps = [row["Detail"] for row in sheets["About"] if row["Item"] == STAMP]
+    if len(stamps) != 1 or not isinstance(stamps[0], (int, float)):
+        raise Stop(f"The About sheet has no update number. Put it back, or {FRESH_SHEET}.")
+    return sheets, int(stamps[0]), added
