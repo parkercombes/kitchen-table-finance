@@ -14,8 +14,8 @@ This log follows the same format as [household-finance-kit](https://github.com/p
 | [ADR-0006](#adr-0006-amazon-starts-with-copied-text) | Amazon starts with copied text | accepted |
 | [ADR-0007](#adr-0007-safeguards-first-then-larger-tasks) | Safeguards first, then larger tasks | accepted |
 | [ADR-0008](#adr-0008-withhold-a-total-that-cannot-be-trusted) | Withhold a total that cannot be trusted | accepted |
-| [ADR-0009](#adr-0009-work-everything-out-again-on-each-update) | Work everything out again on each update | proposed |
-| [ADR-0010](#adr-0010-ask-when-a-typed-amount-may-be-counted-twice) | Ask when a typed amount may be counted twice | proposed |
+| [ADR-0009](#adr-0009-work-everything-out-again-on-each-update) | Work everything out again on each update | accepted |
+| [ADR-0010](#adr-0010-ask-when-a-typed-amount-may-be-counted-twice) | Ask when a typed amount may be counted twice | accepted |
 
 ## ADR-0001: Tiller stays on as the fallback
 
@@ -163,7 +163,7 @@ A household sometimes waits for an answer or has to fix something first. Warning
 
 ## ADR-0009: Work everything out again on each update
 
-Status: proposed
+Status: accepted
 Date: 2026-12-23
 
 ### Context
@@ -180,7 +180,7 @@ A rebuild always gives the same totals as an update, and a new rule also fixes o
 
 ## ADR-0010: Ask when a typed amount may be counted twice
 
-Status: proposed
+Status: accepted
 Date: 2026-12-23
 
 ### Context
