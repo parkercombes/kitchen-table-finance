@@ -63,7 +63,7 @@ def test_02_the_web_page_shows_the_same_totals_and_is_private(june):
 def test_03_importing_the_same_file_twice_changes_nothing(june):
     before = june.bank_rows()
     june.drop("Checking", "june-again.csv", CHECKING_JUNE)
-    june.drop("Card", "june.csv", CARD_JUNE)
+    june.drop("Credit card", "june.csv", CARD_JUNE)
     june.update()
     assert june.bank_rows() == before
     assert june.month() == JUNE
@@ -78,7 +78,7 @@ def test_04_overlapping_files_add_only_what_is_new(june):
         "2026-06-29,NOODLE HOUSE,12.00\n"
     )
     before = len(june.bank_rows())
-    june.drop("Card", "late-june.csv", overlap)
+    june.drop("Credit card", "late-june.csv", overlap)
     june.update()
     assert len(june.bank_rows()) == before + 1
     assert june.month()["Dining"] == (4000, 6200, -2200)
@@ -88,7 +88,7 @@ def test_05_a_bank_may_reorder_its_columns(new_home):
     lines = [line.split(",") for line in CHECKING_JUNE.splitlines()]
     reordered = "\n".join(f"{amount},{day},{text}" for day, text, amount in lines) + "\n"
     new_home.drop("Checking", "june.csv", reordered)
-    new_home.drop("Card", "june.csv", CARD_JUNE)
+    new_home.drop("Credit card", "june.csv", CARD_JUNE)
     new_home.update()
     assert new_home.month() == JUNE
 
@@ -105,7 +105,7 @@ def test_06_a_renamed_column_stops_the_import(june):
 def test_07_unreadable_amounts_are_flagged_and_the_rest_is_imported(new_home):
     unreadable = "06/27/2026,CORNER MARKET,-5.O0\n06/28/2026,BOOK NOOK,-1O.00\n"
     new_home.drop("Checking", "june.csv", CHECKING_JUNE + unreadable)
-    new_home.drop("Card", "june.csv", CARD_JUNE)
+    new_home.drop("Credit card", "june.csv", CARD_JUNE)
     new_home.update()
     assert len(new_home.bank_rows()) == 12  # every readable row, and neither unreadable one
     questions = sorted(row["Question"] for row in new_home.rows("Review"))
@@ -131,7 +131,7 @@ def test_07_unreadable_amounts_are_flagged_and_the_rest_is_imported(new_home):
 
 def test_08_an_unknown_merchant_goes_to_review_and_withholds_the_total(new_home):
     new_home.drop("Checking", "june.csv", CHECKING_JUNE + EXTRA)
-    new_home.drop("Card", "june.csv", CARD_JUNE)
+    new_home.drop("Credit card", "june.csv", CARD_JUNE)
     new_home.update()
     [question] = new_home.rows("Review")
     assert "MYSTERY SHOP" in question["Question"]
@@ -147,13 +147,14 @@ def test_08_an_unknown_merchant_goes_to_review_and_withholds_the_total(new_home)
     assert new_home.month()["Total"] == (136500, 131530, 4970)
 
 
-def test_09_a_missing_bank_file_withholds_the_total(new_home):
+def test_09_a_missing_credit_card_file_withholds_the_total(new_home):
     new_home.drop("Checking", "june.csv", CHECKING_JUNE)
     new_home.update()
     assert new_home.month()["Total"][1:] == (None, None)
     assert "Withheld" in new_home.total_status()
     [problem] = new_home.messages("Problem")
-    assert "Card" in problem
+    assert "Credit card" in problem
+    assert "no transactions" in problem.lower()
 
 
 def test_10_my_category_change_survives_even_if_i_sort_the_sheet(june):

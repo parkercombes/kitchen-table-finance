@@ -13,15 +13,15 @@ closing_day: 10
 accounts:
   - name: Checking
     format: example-bank
-  - name: Card
-    format: sample-card
+  - name: Credit card
+    format: sample-credit-card
 formats:
   example-bank:
     date: {column: Date, style: "%m/%d/%Y"}
     description: Description
     amount: Amount
     money_out: negative
-  sample-card:
+  sample-credit-card:
     date: {column: Posted, style: "%Y-%m-%d"}
     description: Merchant
     amount: Charge
@@ -55,7 +55,7 @@ CATEGORIES = [
     ("Groceries", "Food", "Expense"),
     ("Dining", "Food", "Expense"),
     ("Fun", "Extras", "Expense"),
-    ("Card payment", "Transfers", "Transfer"),
+    ("Credit card payment", "Transfers", "Transfer"),
 ]
 RULES = [
     ("EXAMPLE EMPLOYER", "Pay"),
@@ -64,8 +64,8 @@ RULES = [
     ("CORNER MARKET", "Groceries"),
     ("NOODLE HOUSE", "Dining"),
     ("BOOK NOOK", "Fun"),
-    ("SAMPLE CARD PAYMENT", "Card payment"),
-    ("PAYMENT THANK YOU", "Card payment"),
+    ("SAMPLE CARD PAYMENT", "Credit card payment"),
+    ("PAYMENT THANK YOU", "Credit card payment"),
 ]
 BUDGET = [("Rent", 1000), ("Utilities", 75), ("Groceries", 200), ("Dining", 40), ("Fun", 50)]
 
@@ -177,6 +177,6 @@ def new_home(tmp_path):
 def june(new_home):
     """The same household after importing June from both banks."""
     new_home.drop("Checking", "june.csv", CHECKING_JUNE)
-    new_home.drop("Card", "june.csv", CARD_JUNE)
+    new_home.drop("Credit card", "june.csv", CARD_JUNE)
     new_home.update()
     return new_home

@@ -6,7 +6,7 @@ These tests decide when milestone K1 is finished. Nothing they describe is built
 
 ## The made-up household
 
-The household has a checking account and a card. It has one finished month, June 2026. The two bank files use different column names and date styles, and the card shows purchases as positive amounts.
+The household has a checking account and a credit card. It has one finished month, June 2026. The two bank files use different column names and date styles, and the credit card's file shows purchases as positive amounts.
 
 | Line | Transactions | Budget | Spent | Difference |
 |---|---|---|---|---|
@@ -17,7 +17,7 @@ The household has a checking account and a card. It has one finished month, June
 | Fun | 30.00 - 10.00 refund | 50.00 | 20.00 | +30.00 |
 | **Total** | | **1,365.00** | **1,300.30** | **+64.70** |
 
-Pay of 3,000.00 is income. The 200.00 card payment appears in both files and is a transfer, so neither counts as spending. The two 25.00 meals are identical and both real.
+Pay of 3,000.00 is income. The 200.00 credit card payment appears in both files and is a transfer, so neither counts as spending. The two 25.00 meals are identical and both real.
 
 ## What must be true
 
@@ -31,7 +31,7 @@ Pay of 3,000.00 is income. The 200.00 card payment appears in both files and is 
 | 6 | If a bank renames a column, the import stops and names the file and the missing column. |
 | 7 | If some amounts cannot be read, everything else is still imported. Each unreadable amount goes to the review list with its file, line, and original text, and June's total is withheld. Once you type the correct amounts, the total appears. |
 | 8 | An unknown merchant goes to the review list, and June's total is withheld. Once you answer, the total appears. |
-| 9 | If the card's file is missing, June's total is withheld and the message names the card. |
+| 9 | If the credit card has no transactions for June, usually because nobody downloaded its file, June's total is withheld. The message names the credit card and says it has no transactions. |
 | 10 | Your category change and note survive later updates, even if you sort the sheet. |
 | 11 | Renaming a category keeps its past transactions, rule, and budget. |
 | 12 | If someone changes a bank amount or deletes a row, the update stops and names the transaction. |
