@@ -1,12 +1,12 @@
 # Agent instructions
 
-Last verified: 2026-12-23
+Last verified: 2026-12-24
 
 The [Design brief](docs/DESIGN-BRIEF.md) sets the scope, and the "Next step" line in the [Roadmap](docs/ROADMAP.md) says what comes next. [Working with AI](docs/WORKING-WITH-AI.md) explains how a task is handed over and checked.
 
 K0 and K1 are built. The [K1 acceptance tests](tests/acceptance/k1/README.md) were approved on 2026-12-23 and stay locked. K2 uses real bank data, so do not start it until the maintainer says so.
 
-Run `scripts/check.sh` before you call work finished. The [README](README.md#work-on-the-code) shows the setup.
+Run `scripts/check.sh` before you call work finished. The [README](README.md#work-on-the-code) shows the setup. Two tests cannot pass inside the sandbox, as [What the sandbox covers](docs/WORKING-WITH-AI.md#what-the-sandbox-covers) explains. Report them, and rely on the pull request's checks for those two.
 
 ## Rules
 

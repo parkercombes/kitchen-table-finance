@@ -16,9 +16,11 @@ This project follows the Keep a Changelog format.
 - `ktf serve`, which shows the monthly budget on a page that only your computer can open (K1).
 - A question when a typed amount may be a purchase that a later file also has, so that it is not counted twice (ADR-0010).
 - A warning that names each finished month whose total has changed.
+- A sandbox that stops commands in a coding session from opening the private folder (K2-00).
 
 ### Changed
 
+- The deny rules no longer block private files by name, because the sandbox applied those rules to the tests too. The whole private folder is blocked instead.
 - K2 starts with the main checking account.
 - An unreadable amount is flagged for review instead of stopping the import (ADR-0008).
 - A person can confirm that an account had no activity in a month (ADR-0008).

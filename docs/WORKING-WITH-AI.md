@@ -1,6 +1,6 @@
 # Working with AI
 
-Last verified: 2026-12-23
+Last verified: 2026-12-24
 
 `ktf` is designed to work without AI. This page covers two separate uses: an assistant that helps build `ktf`, and optional agents that will run inside it.
 
@@ -38,11 +38,20 @@ Until a milestone is built, `tests/acceptance/pending.txt` lists it, and its tes
 | The same checks on every pull request | Catches problems no matter how the change was made |
 | Protection on `main` | Requires a pull request and passing checks before a merge |
 | Deny rules | Block opening private files, discarding uncommitted work, merging, and editing approved tests |
-| A sandbox on the maintainer's computer | Limits what a command can reach; required before real data is used |
+| A sandbox on the maintainer's computer | Stops commands from opening `~/KitchenTableFinance`, and limits where they can write |
 
 Deny rules match the text of a command, so they can miss an unusual way of doing the same thing. The other safeguards cover that gap.
 
 The blocked actions are listed in `.claude/settings.json`. The hook is `.claude/hooks/check_before_stop.py`, and it runs only in cloud sessions.
+
+### What the sandbox covers
+
+The sandbox applies to the commands that a coding session runs. A deny rule keeps the session's file-reading tools out of the same folder.
+
+- Keep real data only in `~/KitchenTableFinance`. The sandbox blocks that folder by its location, and any folder with that name. A private file saved anywhere else is not blocked.
+- The Git and GitHub commands listed under `excludedCommands` run outside the sandbox, because they may not work inside it.
+- Two tests cannot pass inside the sandbox. One opens a local web page, and the other creates a made-up `.env.local` file. The checks on the pull request run both. You can also run `scripts/check.sh` in your own terminal.
+- After a change to the sandbox settings, put a dummy file in the folder and confirm that a command in a coding session cannot read it.
 
 ### Where work runs
 
