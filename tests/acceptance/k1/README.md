@@ -1,8 +1,8 @@
 # K1 acceptance tests
 
-Status: **waiting for the maintainer's approval.**
+Status: **approved by the maintainer on 2026-12-23.** The tests are locked against editing.
 
-These tests decide when milestone K1 is finished. Nothing they describe is built yet, so they all fail today. After approval, nobody changes them to make them pass.
+These tests decide when milestone K1 is finished. Nothing they describe is built yet, so they all fail today. Nobody changes them to make them pass.
 
 ## The made-up household
 

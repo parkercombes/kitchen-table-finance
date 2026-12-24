@@ -4,7 +4,7 @@ Last verified: 2026-12-23
 
 The [Design brief](docs/DESIGN-BRIEF.md) sets the scope, and the "Next step" line in the [Roadmap](docs/ROADMAP.md) says what comes next. [Working with AI](docs/WORKING-WITH-AI.md) explains how a task is handed over and checked.
 
-The maintainer approved starting the K0 setup on 2026-12-23. K1 features wait until the maintainer approves the K1 acceptance tests.
+The maintainer approved starting the K0 setup on 2026-12-23. The [K1 acceptance tests](tests/acceptance/k1/README.md) were approved on 2026-12-23, so K1 can be built.
 
 Run `scripts/check.sh` before you call work finished. The [README](README.md#work-on-the-code) shows the setup.
 
