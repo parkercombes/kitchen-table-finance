@@ -15,7 +15,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ktf import bankfiles, edits, entered, ledger, report, settings, workbook
+from ktf import bankfiles, edits, entered, ledger, money, report, settings, workbook
 from ktf.errors import FRESH_SHEET, START_AGAIN, Stop
 
 BOOK = "KitchenTable.xlsx"
@@ -67,6 +67,9 @@ def _log(db: sqlite3.Connection, step: str, started: str, count: int, message: s
 def run(home: Path, today: dt.date) -> Result:
     rules = settings.load(home)
     _check_closed(home)
+    for name in ("inbox", "archive", "backups"):  # only this person may look inside
+        (home / name).mkdir(exist_ok=True)
+        (home / name).chmod(0o700)
     for account in rules.accounts:
         (home / "inbox" / account).mkdir(parents=True, exist_ok=True)
     db = ledger.connect(home / "ledger.sqlite")
@@ -138,6 +141,24 @@ def _unmatched(typed: entered.Entered, transactions: list[bankfiles.Transaction]
     ]
 
 
+def _final(db: sqlite3.Connection, today: dt.date) -> dict[str, report.Line]:
+    """Return the total of each finished month, as the last update left it."""
+    if ledger.meta(db, "history_start") is None:
+        return {}  # nothing has been worked out yet
+    months = report.monthly(db, today)
+    return {m.month: m.total for m in months if m.total.status.startswith("Final")}
+
+
+def _changed(final: dict[str, report.Line], months: list[report.Month]) -> list[str]:
+    """Name each finished month whose total is different now, whatever the reason."""
+    return [
+        f"{month.title} was final with {money.show(final[month.month].spent)} spent. It is now "
+        + ("withheld." if month.total.spent is None else f"{money.show(month.total.spent)}.")
+        for month in months
+        if month.month in final and month.total.spent != final[month.month].spent
+    ]
+
+
 def _run(db: sqlite3.Connection, home: Path, rules: settings.Settings, today: dt.date) -> Result:
     log, book = home / "edits.jsonl", home / BOOK
     before = book.read_bytes() if book.exists() else None
@@ -185,7 +206,7 @@ def _run(db: sqlite3.Connection, home: Path, rules: settings.Settings, today: dt
     _log(db, "read edits", started, len(changes))
 
     started = _now()
-    old = _transactions(db)
+    old, final = _transactions(db), _final(db, today)
     corrected = _corrected(db, typed)
     files = [*kept, *new]
     transactions, unreadable = bankfiles.combine(files, typed.amounts, rules, typed.separate)
@@ -202,6 +223,7 @@ def _run(db: sqlite3.Connection, home: Path, rules: settings.Settings, today: dt
 
     started = _now()
     months = report.monthly(db, today)
+    warnings += _changed(final, months)
     number = max(newest, number) + 1
     content = workbook.write(db, months, number)
     ledger.remember(db, number)

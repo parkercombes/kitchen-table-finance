@@ -121,7 +121,7 @@ The failures to fear are totals that look right and are not. These rules make pr
 - **Blank never means zero.** If an account's file, a balance, or a bill on the `Expected bills` sheet is missing, the report names it.
 - **No total is shown while money is unaccounted for.** For a finished month, the total is withheld if an account's data is missing, a statement difference is unexplained, an amount cannot be read, or a transaction has no category. The report says what to fix, and marks each category line as incomplete. If an account was not used that month, you confirm that on the review list.
 - **A month closes on the 10th of the next month.** Late charges are common, so the result is not final before then. The day can be changed in `settings.yaml`. An unfinished month shows spending so far, with no projection.
-- **Settings cannot rewrite the past.** An update stops if an earlier transaction would change or disappear, such as after a wrong edit to `settings.yaml`. Unknown settings are refused, not ignored.
+- **Settings cannot rewrite the past.** An update stops if an earlier transaction would change or disappear, or if a kept bank file gives a different number of transactions than before, such as after a wrong edit to `settings.yaml`. Unknown settings are refused, not ignored.
 - **Reports start at the household's history start date**, which is the first day of a month. Averages, trends, and comparisons never use earlier months.
 
 ## The spreadsheet
@@ -159,7 +159,7 @@ An older copy of the spreadsheet is refused, because reading it could undo later
 2. Otherwise a rule applies if the description contains its text, in capitals or not. The longest matching text wins.
 3. If nothing matches, or two equally long rules disagree, the transaction goes to the review list.
 
-Rules apply to past months too, so changing one can change a finished month. Clear a category you typed to go back to the rule. An answer on the `Review` sheet covers the transactions it lists. Add a rule to cover later ones.
+Rules apply to past months too, so changing one can change a finished month. If a finished month's total changes for any reason, `ktf update` names the month, the old total, and the new one. Clear a category you typed to go back to the rule. An answer on the `Review` sheet covers the transactions it lists. Add a rule to cover later ones.
 
 ### Budgets and names
 

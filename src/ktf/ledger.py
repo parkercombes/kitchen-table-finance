@@ -89,13 +89,22 @@ def meta(db: sqlite3.Connection, name: str) -> str | None:
 
 
 def check_nothing_was_lost(db: sqlite3.Connection, kept: list[BankFile], entries: int) -> None:
-    """Totals are worked out from the kept files each time, so a lost file must not go unseen."""
+    """Every total comes from the kept files, so each must be here and read as it was before."""
     if int(meta(db, "entries") or 0) > entries:
         raise Stop("edits.jsonl is missing or shorter than before. Restore it from your backup.")
-    here = {(file.account, file.name): file.digest for file in kept}
-    for account, name, digest in db.execute("SELECT account, name, digest FROM imported_files"):
-        if here.get((account, name)) != digest:
-            state = "was changed" if (account, name) in here else "is missing"
+    here = {(file.account, file.name): file for file in kept}
+    for account, name, digest, rows in db.execute(
+        "SELECT account, name, digest, rows FROM imported_files"
+    ):
+        file = here.get((account, name))
+        if file and file.digest == digest and len(file.rows) != rows:
+            raise Stop(
+                f"archive/{account}/{name} gave {rows} transactions before and gives "
+                f"{len(file.rows)} now. settings.yaml was probably changed, such as a `leave_out` line. "
+                f"Change it back. If the new settings are right, {START_AGAIN}."
+            )
+        if file is None or file.digest != digest:
+            state = "was changed" if file else "is missing"
             raise Stop(
                 f"archive/{account}/{name} {state}. Restore it from your backup. "
                 f"If you removed it on purpose, {START_AGAIN}."

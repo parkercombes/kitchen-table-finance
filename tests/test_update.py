@@ -833,3 +833,37 @@ def test_different_amounts_in_one_file_are_not_questioned(home):
     home.put("Review", row["ID"], "Answer", -10)
     home.update()
     assert (home.total().total.spent, home.total().total.status) == (10200, "Final")
+
+
+def test_a_changed_finished_month_is_named(home):
+    home.put("Categories", "Utilities", "Type", "Income")
+    warnings = home.update().warnings
+    assert warnings == ["June 2026 was final with 80.00 spent. It is now 20.00."]
+    home.put("Categories", "Utilities", "Type", "Expense")
+    home.put("Rules", "CORNER", "Text", "SOMETHING ELSE")
+    assert home.update().warnings == ["June 2026 was final with 20.00 spent. It is now withheld."]
+    assert home.update().warnings == []
+
+
+def test_only_the_owner_can_look_inside_the_folders(home):
+    for name in ("inbox", "archive", "backups"):
+        assert (home.folder / name).stat().st_mode & 0o777 == 0o700
+
+
+@pytest.mark.parametrize("new", ["none", "{column: Pending, values: ['Maybe']}"])
+def test_pending_rows_cannot_come_back_into_a_finished_month(home, new):
+    header = "Posted,Description,Amount,Pending\n"
+    old = "    leave_out: {column: Pending, values: ['Yes']}\n"
+    path = home.folder / "settings.yaml"
+    text = path.read_text(encoding="utf-8").replace("example-bank}", "[example-bank, other]}")
+    other = (
+        "  other:\n    date: {column: Posted, style: '%m/%d/%Y'}\n    description: Description\n"
+    )
+    other += "    amount: Amount\n    money_out: negative\n"
+    path.write_text(text + other + old, encoding="utf-8")
+    home.drop("later.csv", header + "06/20/2026,CORNER MARKET,-50.00,Yes\n")
+    home.update()
+    assert home.total().total.spent == 8000
+    settings(home, old, f"    leave_out: {new}\n")
+    with pytest.raises(Stop, match="gave 0 transactions before and gives 1 now"):
+        home.update()

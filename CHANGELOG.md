@@ -15,6 +15,7 @@ This project follows the Keep a Changelog format.
 - `ktf update`, which imports bank CSV files, saves your spreadsheet edits, and writes the monthly budget (K1).
 - `ktf serve`, which shows the monthly budget on a page that only your computer can open (K1).
 - A question when a typed amount may be a purchase that a later file also has, so that it is not counted twice (ADR-0010).
+- A warning that names each finished month whose total has changed.
 
 ### Changed
 
