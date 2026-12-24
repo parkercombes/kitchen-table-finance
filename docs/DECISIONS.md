@@ -14,6 +14,8 @@ This log follows the same format as [household-finance-kit](https://github.com/p
 | [ADR-0006](#adr-0006-amazon-starts-with-copied-text) | Amazon starts with copied text | accepted |
 | [ADR-0007](#adr-0007-safeguards-first-then-larger-tasks) | Safeguards first, then larger tasks | accepted |
 | [ADR-0008](#adr-0008-withhold-a-total-that-cannot-be-trusted) | Withhold a total that cannot be trusted | accepted |
+| [ADR-0009](#adr-0009-work-everything-out-again-on-each-update) | Work everything out again on each update | accepted |
+| [ADR-0010](#adr-0010-ask-when-a-typed-amount-may-be-counted-twice) | Ask when a typed amount may be counted twice | accepted |
 
 ## ADR-0001: Tiller stays on as the fallback
 
@@ -158,6 +160,40 @@ An account with no transactions in a finished month also withholds the total, be
 ### Consequences
 
 A household sometimes waits for an answer or has to fix something first. Warnings are limited to one blocking problem and three notes a month, so that they stay worth reading.
+
+## ADR-0009: Work everything out again on each update
+
+Status: accepted
+Date: 2026-12-23
+
+### Context
+
+An update could add only what is new, or calculate the whole ledger again. Adding only what is new is faster. But a database that has been updated many times could then differ from one rebuilt from the original files, and nobody would notice.
+
+### Decision
+
+Each update calculates everything again from `settings.yaml`, `archive/`, and `edits.jsonl`. Category rules therefore apply to every month, except where a person chose the category.
+
+### Consequences
+
+A rebuild always gives the same totals as an update, and a new rule also fixes older transactions. In return, changing a rule can change the total of a finished month. When a bank changes its columns, the old format must stay in `settings.yaml` beside the new one, because the old files are still read. Updates slow down as history grows.
+
+## ADR-0010: Ask when a typed amount may be counted twice
+
+Status: accepted
+Date: 2026-12-23
+
+### Context
+
+A person types an amount that a file did not show clearly. A later file can then give a different amount for the same account, day, and description. It may be the same purchase or a second one, and `ktf` cannot tell. Counting both could give a wrong total that looks right.
+
+### Decision
+
+`ktf` asks on the `Review` sheet and withholds a finished month's total until a person answers. For one purchase, the person changes the typed amount to match the bank's. For two purchases, the person answers "Separate".
+
+### Consequences
+
+A person sometimes answers one more question. If another such row arrives later, `ktf` asks again.
 
 ## Open questions
 

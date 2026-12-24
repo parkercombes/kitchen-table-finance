@@ -2,9 +2,20 @@
 
 Last verified: 2026-12-23
 
-Kitchen Table Finance (`ktf`) will collect a household's bank transactions and Amazon orders, clean them up, and turn them into budget reports. It does this without a Tiller subscription. Your data stays in a folder on your own computer.
+Kitchen Table Finance (`ktf`) turns a household's bank files into a monthly budget. Amazon orders and more reports are planned. It does this without a Tiller subscription. Your data stays in a folder on your own computer.
 
-**Status: early setup.** The project skeleton and its safety checks exist. The `ktf` command only prints its version and help, and every feature described here is planned. The [roadmap](docs/ROADMAP.md) records progress.
+**Status: first working version.** `ktf` imports CSV files, keeps your edits in a spreadsheet, and shows a monthly budget. It has been tested only with made-up data, so do not rely on it for real decisions yet. The [roadmap](docs/ROADMAP.md) records progress.
+
+This is the page for a made-up household:
+
+| June 2026 (Final) | Budget | Spent | Left |
+|---|---:|---:|---:|
+| Rent | 1,000.00 | 1,000.00 | 0.00 |
+| Utilities | 75.00 | 60.00 | +15.00 |
+| Groceries | 200.00 | 170.30 | +29.70 |
+| Dining | 40.00 | 50.00 | -10.00 |
+| Fun | 50.00 | 20.00 | +30.00 |
+| **Total** | **1,365.00** | **1,300.30** | **+64.70** |
 
 ## Why it exists
 
@@ -15,7 +26,7 @@ Kitchen Table Finance (`ktf`) will collect a household's bank transactions and A
 | Need | Today | With `ktf` |
 |---|---|---|
 | Bank and card transactions | Tiller | CSV files you download from each bank, at no cost |
-| Amazon orders | Copied by hand, then reformatted | An import step that reads the copied text, with less copying later |
+| Amazon orders (planned) | Copied by hand, then reformatted | An import step that reads the copied text, with less copying later |
 | Categories and budget | Tiller | A spreadsheet you work in, with rules and a short list to review |
 | Budget reports | `hfk` | Built in, on a local web page |
 
@@ -32,9 +43,61 @@ Kitchen Table Finance (`ktf`) will collect a household's bank transactions and A
 - Write to a Tiller workbook.
 - Get around a login check, two-factor prompt, or CAPTCHA. A person handles those.
 
+## Try it
+
+You need Python 3.10 or newer. Use made-up files while you learn how it works.
+
+1. In a copy of this repository, install `ktf`:
+
+   ```bash
+   python3 -m venv .venv
+   .venv/bin/python -m pip install -e .
+   ```
+
+2. Make a private folder outside the repository and outside any cloud-synced folder, such as `~/KitchenTableFinance`.
+3. In that folder, save a file named `settings.yaml` that describes your accounts and the columns in each bank's file:
+
+   ```yaml
+   history_start: 2026-06-01
+   closing_day: 10
+   accounts:
+     - name: Checking
+       format: example-bank
+   formats:
+     example-bank:
+       date: {column: Date, style: "%m/%d/%Y"}
+       description: Description
+       amount: Amount
+       money_out: negative
+   ```
+
+   Unknown settings are refused, so that a typing mistake is noticed. These choices cover other banks:
+
+   - Use `money_out: positive` if the bank shows purchases as positive numbers.
+   - The [date codes](https://docs.python.org/3/library/datetime.html#format-codes) describe how the bank writes a date.
+   - If the file marks pending transactions, add a line such as `leave_out: {column: Status, values: ["Pending"]}` to the format. Put quotes around each value.
+   - If the bank changes its columns later, add a second format and list both, as in `format: [example-bank, example-bank-new]`. If one format has `leave_out` and another does not need it, add `leave_out: none` to the other.
+
+4. Run the first update. It creates `KitchenTable.xlsx` and an `inbox/` folder for each account:
+
+   ```bash
+   .venv/bin/ktf --home ~/KitchenTableFinance update
+   ```
+
+5. Put each bank's CSV file in its folder, such as `inbox/Checking/`.
+6. In the spreadsheet, fill in the `Categories`, `Rules`, and `Budget` sheets. Leave the ID of a new category blank. Green headings mark the columns you can change.
+7. Save and close the spreadsheet, then run the update again. Answer anything on the `Review` sheet and repeat. You can correct an answer later on the `Answers` sheet.
+8. Optional: Show the budget in your browser. Press Control-C to stop.
+
+   ```bash
+   .venv/bin/ktf --home ~/KitchenTableFinance serve
+   ```
+
+If an update stops, its message says what to fix, and nothing is saved until you fix it. Back up `settings.yaml`, `archive/`, and `edits.jsonl`. Everything else can be recreated.
+
 ## Work on the code
 
-You need Python 3.10 or newer. In a copy of this repository, set up the project and run every check:
+In a copy of this repository, set up the project and run every check:
 
 ```bash
 python3 -m venv .venv

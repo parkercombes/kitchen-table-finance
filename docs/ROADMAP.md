@@ -2,14 +2,14 @@
 
 Last verified: 2026-12-23
 
-**Next step:** K1, built as one task until the approved [acceptance tests](../tests/acceptance/k1/README.md) pass.
+**Next step:** K2-00, which keeps coding sessions out of the private folder before any real bank file is used.
 
 Each milestone leaves something usable. Status is `todo`, `doing`, `done`, or `blocked`. An item is `done` only when its check passes.
 
 | Milestone | Result | Status |
 |---|---|---|
-| K0 Foundations | An agreed plan and a safe, empty project | `doing` |
-| K1 First run | A made-up bank CSV file becomes a first budget report | `todo` |
+| K0 Foundations | An agreed plan and a safe, empty project | `done` |
+| K1 First run | A made-up bank CSV file becomes a first budget report | `done` |
 | K2 One real account | One bank's CSV files run beside Tiller | `todo` |
 | K3 Match Tiller | All accounts agree with Tiller for two finished months, and all four reports work | `todo` |
 | K4 Amazon | Orders are imported and matched | `todo` |
@@ -33,11 +33,11 @@ This milestone needs no subscription and uses no real data. It is handed over as
 
 | ID | Item | Done when | Status |
 |---|---|---|---|
-| K1-01 | Create the database, run log, and edit log | Importing the same data twice adds no duplicates, and a deleted database rebuilds with the same totals and edits | `todo` |
-| K1-02 | Read CSV files from `inbox/`, using a format definition | Two made-up banks with different columns and signs import in exact cents, overlapping files add no duplicates, and reordered columns change nothing | `todo` |
-| K1-03 | Add category rules and a review list | Every demo transaction has a category or a review item | `todo` |
-| K1-04 | Create the spreadsheet and read edits back from it | A category change survives an update, sorting changes nothing, a renamed category keeps its history, and a changed amount or missing row is flagged | `todo` |
-| K1-05 | Show the monthly budget report in the spreadsheet and on a local web page | Both show the same totals, which match hand-calculated totals for the demo data. The total is withheld when a file is missing, an amount cannot be read, or a transaction has no category, and a missing expected bill is named | `todo` |
+| K1-01 | Create the database, run log, and edit log | Importing the same data twice adds no duplicates, and a deleted database rebuilds with the same totals and edits | `done` |
+| K1-02 | Read CSV files from `inbox/`, using a format definition | Two made-up banks with different columns and signs import in exact cents, overlapping files add no duplicates, and reordered columns change nothing | `done` |
+| K1-03 | Add category rules and a review list | Every demo transaction has a category or a review item | `done` |
+| K1-04 | Create the spreadsheet and read edits back from it | A category change survives an update, sorting changes nothing, a renamed category keeps its history, and a changed amount or missing row is flagged | `done` |
+| K1-05 | Show the monthly budget report in the spreadsheet and on a local web page | Both show the same totals, which match hand-calculated totals for the demo data. The total is withheld when a file is missing, an amount cannot be read, or a transaction has no category, and a missing expected bill is named | `done` |
 
 ## K2 One real account
 
