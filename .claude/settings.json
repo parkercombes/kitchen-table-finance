@@ -1,0 +1,52 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(//**/KitchenTableFinance/**)",
+      "Read(//**/KitchenTable.xlsx)",
+      "Read(//**/ledger.sqlite*)",
+      "Read(//**/edits.jsonl)",
+      "Read(//**/.env*)",
+      "Read(/inbox/**)",
+      "Read(/archive/**)",
+      "Read(/backups/**)",
+      "Read(/out/**)",
+      "Edit(//**/*Tiller*.xls*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean *)",
+      "Bash(git restore *)",
+      "Bash(git checkout -- *)",
+      "Bash(git checkout .)",
+      "Bash(git stash drop*)",
+      "Bash(git stash clear*)",
+      "Bash(git push *--force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(gh pr merge*)",
+      "Bash(gh api */merge*)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/cloud_setup.sh\"",
+            "timeout": 300
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/check_before_stop.py\"",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -2,7 +2,7 @@
 
 Last verified: 2026-12-23
 
-This page describes the planned design. Nothing here is built yet. The reasons behind the main choices are in [Decisions](DECISIONS.md).
+This page describes the planned design. So far only an empty `ktf` command exists. The reasons behind the main choices are in [Decisions](DECISIONS.md).
 
 ## The main idea
 
