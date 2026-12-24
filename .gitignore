@@ -1,0 +1,30 @@
+# Financial data and private settings
+*.xls
+*.xlsx
+*.xlsm
+*.csv
+*.tsv
+*.pdf
+*.ofx
+*.qfx
+*.qbo
+*.sqlite*
+*.db
+/inbox/
+/archive/
+/data/
+/out/
+/settings.yaml
+/rules.yaml
+.env*
+.privacy-denylist
+
+# Python and system files
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+.DS_Store
