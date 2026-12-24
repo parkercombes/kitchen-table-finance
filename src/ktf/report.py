@@ -140,6 +140,11 @@ def _month(db: sqlite3.Connection, month: str, today: dt.date) -> Month:
         "WHERE substr(date, 1, 7) = ? AND date >= ? AND answer IS NULL",
         (month, start),
     ).fetchone()[0]
+    doubtful = db.execute(
+        "SELECT count(*) FROM unreadable_amounts "
+        "WHERE substr(date, 1, 7) = ? AND date >= ? AND others != ''",
+        (month, start),
+    ).fetchone()[0]
     silent = _silent_accounts(db, month)
     problems = [
         f"{account} has no transactions for {month_name(month)}. Import its file, or answer "
@@ -149,6 +154,10 @@ def _month(db: sqlite3.Connection, month: str, today: dt.date) -> Month:
     if unreadable:
         problems.append(
             f"{count(unreadable, 'amount')} cannot be read. Answer on the Review sheet."
+        )
+    if doubtful:
+        problems.append(
+            f"{count(doubtful, 'purchase')} may be counted twice. Answer on the Review sheet."
         )
     if uncategorized:
         problems.append(
@@ -162,6 +171,8 @@ def _month(db: sqlite3.Connection, month: str, today: dt.date) -> Month:
         gaps = [f"nothing yet from {account}" for account in silent]
         if unreadable + uncategorized:
             gaps.append(f"{count(unreadable + uncategorized, 'transaction')} in review not counted")
+        if doubtful:
+            gaps.append(f"{count(doubtful, 'purchase')} that may be counted twice")
         status = f"So far, with {' and '.join(gaps)}" if gaps else "So far"
         return Month(month, lines, Line("Total", budget, total, difference, status), None, [])
 
@@ -190,8 +201,10 @@ def ask(db: sqlite3.Connection, today: dt.date) -> None:
     """List what only a person can answer, and the answers that a person may want to correct."""
     start = meta(db, "history_start")
     items: list[tuple[str, str, str, dict, str | None]] = []
-    for id, account, date, description, text, file, line, _, answer in db.execute(
-        "SELECT * FROM unreadable_amounts WHERE date >= ? ORDER BY account, file, line", (start,)
+    for id, account, date, description, text, file, line, answer, others, rows in db.execute(
+        "SELECT id, account, date, description, text, file, line, answer, others, count "
+        "FROM unreadable_amounts WHERE date >= ? ORDER BY account, file, line",
+        (start,),
     ):
         question = f"{file} line {line} ({account}, {date}, {description}): " + (
             f'the amount "{text}" cannot be read.' if text else "the amount is blank."
@@ -199,6 +212,24 @@ def ask(db: sqlite3.Connection, today: dt.date) -> None:
         advice = "Type the correct amount, with the plus or minus sign this bank uses."
         given = None if answer is None else money.show(answer)
         items.append((id, question, advice, {"kind": "amount"}, given))
+        if others:
+            question = (
+                f"{account}, {date}, {description}: you typed {given}, and there is also {others}. "
+                "Is one purchase counted twice?"
+            )
+            advice = (
+                "If so, change your answer on the Answers sheet to the bank's amount. "
+                'If they are different purchases, answer "Separate".'
+            )
+            about = {"kind": "separate", "question": id, "count": rows}
+            items.append((key("S", id), question, advice, about, None))
+    for id, account, date, description, answer in db.execute(
+        "SELECT id, account, date, description, answer FROM unreadable_amounts "
+        "JOIN separate_purchases ON question = id WHERE others = '' AND answer IS NOT NULL"
+    ):
+        question = f"{account}, {date}, {description}: is {money.show(answer)} its own purchase?"
+        about = {"kind": "separate", "question": id}
+        items.append((key("S", id), question, "", about, "Separate"))
     for month in months_between(start[:7], today.isoformat()[:7]):
         if today <= last_day(month):
             continue

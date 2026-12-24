@@ -11,7 +11,7 @@ import datetime as dt
 import hashlib
 import os
 import sqlite3
-from collections import defaultdict
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -51,7 +51,7 @@ def _work_out(
     typed: entered.Entered,
     today: dt.date,
 ) -> None:
-    transactions, unreadable = bankfiles.combine(files, typed.amounts, rules)
+    transactions, unreadable = bankfiles.combine(files, typed.amounts, rules, typed.separate)
     ledger.save(db, rules, files, typed, transactions, unreadable)
     report.ask(db, today)
 
@@ -90,49 +90,33 @@ def run(home: Path, today: dt.date) -> Result:
         db.close()
 
 
-def _amount_changes(db: sqlite3.Connection, typed: entered.Entered) -> list[tuple]:
-    """Find typed amounts that a person has since corrected. Each has its old and new value."""
+def _corrected(db: sqlite3.Connection, typed: entered.Entered) -> list[tuple]:
+    """Find what each typed amount used to be, if a person has since changed it."""
     found = db.execute(
         "SELECT account, date, description, id, answer, sign FROM unreadable_amounts "
-        "WHERE answer IS NOT NULL ORDER BY id"
-    ).fetchall()
-    changes = []
-    for *facts, id, answer, sign in found:
-        now = typed.amounts.get(id)
-        if now != answer:
-            changes.append((*facts, answer * sign, None if now is None else now * sign))
-    return changes
+        "WHERE answer IS NOT NULL"
+    )
+    return [
+        (*facts, answer * sign)
+        for *facts, id, answer, sign in found
+        if typed.amounts.get(id) != answer
+    ]
 
 
-def _follow(
-    old: dict[str, tuple], now: dict[str, tuple], corrected: list[tuple]
-) -> dict[str, str | None]:
-    """Match each transaction whose amount was corrected with the one that replaces it.
+def _check_past(old: dict[str, tuple], now: dict[str, tuple], corrected: list[tuple]) -> None:
+    """Only a corrected amount may make an earlier transaction disappear.
 
-    Nothing else may make a transaction disappear. If something does, settings.yaml has changed
-    in a way that would rewrite the past.
+    If something else does, settings.yaml has changed in a way that would rewrite the past.
     """
-    gone, came = defaultdict(list), defaultdict(list)
-    for id, facts in old.items():
-        if id not in now:
-            gone[facts].append(id)
-    for id, facts in now.items():
-        if id not in old:
-            came[facts].append(id)
-    moved = {}
-    for *facts, was, new in corrected:
-        if gone[(*facts, was)]:
-            places = came[(*facts, new)]
-            moved[gone[(*facts, was)].pop()] = places.pop() if places else None
-    lost = [facts for facts, ids in gone.items() for _ in ids]
-    if lost:
-        account, date, description, _ = lost[0]
+    gone = Counter(facts for id, facts in old.items() if id not in now)
+    gone -= Counter(corrected)
+    if gone:
+        account, date, description, _ = next(iter(gone))
         raise Stop(
-            f"This update would change or remove {len(lost)} earlier transactions, such as "
+            f"This update would change or remove {gone.total()} earlier transactions, such as "
             f"{description} ({account}, {date}). settings.yaml was probably changed. "
             f"Change it back. If the new settings are right, {START_AGAIN}."
         )
-    return moved
 
 
 def _transactions(db: sqlite3.Connection) -> dict[str, tuple]:
@@ -140,16 +124,18 @@ def _transactions(db: sqlite3.Connection) -> dict[str, tuple]:
     return {id: tuple(facts) for id, *facts in found}
 
 
-def _move(typed: entered.Entered, moved: dict[str, str | None]) -> list[dict]:
-    """Give a corrected transaction the category and note that a person gave the old one."""
-    changes = []
-    for old, new in moved.items():
-        for kind, place in (("category", typed.chosen), ("note", typed.notes)):
-            if old in place:
-                if new and new not in place:
-                    changes.append({"kind": kind, "transaction": new, "value": place[old]})
-                changes.append({"kind": kind, "transaction": old, "value": None})
-    return changes
+def _unmatched(typed: entered.Entered, transactions: list[bankfiles.Transaction]) -> list[str]:
+    """Name the categories and notes that have no transaction now. They stay in the log."""
+    places = {place for transaction in transactions for place in transaction.places}
+    left = sorted({typed.about[p] for p in (typed.chosen.keys() | typed.notes.keys()) - places})
+    if not left:
+        return []
+    more = f", and {len(left) - 5} more" if len(left) > 5 else ""
+    return [
+        "You gave a category or note to transactions that are not here now: "
+        + ", ".join(left[:5])
+        + f"{more}. Each comes back if its transaction does."
+    ]
 
 
 def _run(db: sqlite3.Connection, home: Path, rules: settings.Settings, today: dt.date) -> Result:
@@ -160,9 +146,9 @@ def _run(db: sqlite3.Connection, home: Path, rules: settings.Settings, today: dt
     typed = entered.load(log)
 
     started = _now()
-    kept = bankfiles.scan(home / "archive", rules)
+    kept = bankfiles.scan(home / "archive", rules, typed.formats)
     ledger.check_nothing_was_lost(db, kept, typed.entries)
-    arrived = bankfiles.scan(home / "inbox", rules, new=True)
+    arrived = bankfiles.scan(home / "inbox", rules)
     new = bankfiles.choose_new(arrived, kept)
     _log(db, "collect", started, len(new))
 
@@ -182,44 +168,37 @@ def _run(db: sqlite3.Connection, home: Path, rules: settings.Settings, today: dt
                 _work_out(db, rules, kept, typed, today)
                 published = ledger.snapshot(db)
             changes = edits.read_edits(sheets, published, typed)
-        elif digest not in (typed.workbook, ledger.meta(db, "read")):
+        elif digest != typed.workbook:
             raise Stop(
-                f"This {BOOK} is an older copy (update {number}, and the latest is {newest}). "
-                f"Reading it could undo later edits. Put the latest one back, or {FRESH_SHEET}. "
+                f"This {BOOK} is an older copy (update {number}, and the latest is {newest}), or "
+                "it was changed after an update was interrupted. Reading it could undo later "
+                f"edits. If you have the latest one, put it back. Otherwise, {FRESH_SHEET}. "
                 "Then make any missing changes in the new one."
             )
-        # Otherwise the last update was interrupted after it read this same file, so its edits
-        # are saved already.
+        else:  # the last update read this same file, so its edits are saved already
+            warnings.append(
+                f"This {BOOK} is the one from before the last update. Its edits were already "
+                "saved. Anything that you typed into a newer copy is not included."
+            )
     for change in changes:
         typed.apply(change)
     _log(db, "read edits", started, len(changes))
 
     started = _now()
     old = _transactions(db)
-    corrected = _amount_changes(db, typed)
+    corrected = _corrected(db, typed)
     files = [*kept, *new]
-    transactions, unreadable = bankfiles.combine(files, typed.amounts, rules)
-    ids = {transaction.id for transaction in transactions}
-    if before is None and not latest:
-        # A person moved both files away to start again, so an edit may have nothing to match.
-        left = sorted((typed.chosen.keys() | typed.notes.keys()) - ids)
-        extra = _move(typed, dict.fromkeys(left))
-        if left:
-            warnings.append(
-                f"{len(left)} earlier transactions no longer exist, so their categories and "
-                "notes were left out."
-            )
+    transactions, unreadable = bankfiles.combine(files, typed.amounts, rules, typed.separate)
+    now = {t.id: (t.account, t.date, t.description, t.cents) for t in transactions}
+    if before is None and not latest:  # the first update, or a person is starting again
+        warnings += _unmatched(typed, transactions)
     else:
-        now = {t.id: (t.account, t.date, t.description, t.cents) for t in transactions}
-        extra = _move(typed, _follow(old, now, corrected))
-    for change in extra:
-        typed.apply(change)
-    changes += extra
-    typed.entries += bool(changes)
+        _check_past(old, now, corrected)
+    typed.entries += 1
     ledger.save(db, rules, files, typed, transactions, unreadable)
     report.ask(db, today)
     questions = db.execute("SELECT count(*) FROM review_items WHERE answer IS NULL").fetchone()[0]
-    _log(db, "categorize", started, len(ids))
+    _log(db, "categorize", started, len(now))
 
     started = _now()
     months = report.monthly(db, today)
@@ -228,7 +207,7 @@ def _run(db: sqlite3.Connection, home: Path, rules: settings.Settings, today: dt
     ledger.remember(db, number)
     if edits.read_edits(workbook.read(content)[0], ledger.snapshot(db), typed):
         raise Stop("The new spreadsheet does not match the database. Please report this.")
-    db.execute("INSERT INTO meta VALUES ('updated', ?), ('read', ?)", (_now(), digest))
+    db.execute("INSERT INTO meta VALUES ('updated', ?)", (_now(),))
     _log(db, "publish", started, len(months))
 
     # Nothing outside the database has changed yet. The order below matters: if the computer
@@ -237,13 +216,20 @@ def _run(db: sqlite3.Connection, home: Path, rules: settings.Settings, today: dt
     if (book.read_bytes() if book.exists() else None) != before:
         raise Stop(f"{BOOK} changed during the update. Close it, then update again.")
     if before is not None:
-        now = dt.datetime.now().astimezone().strftime("%Y-%m-%d-%H%M%S")
-        entered.write_safely(home / "backups" / f"KitchenTable-{now}-{number - 1}.xlsx", before)
-    entered.append(log, {"at": _now(), "update": number, "workbook": digest, "edits": changes})
+        time = dt.datetime.now().astimezone().strftime("%Y-%m-%d-%H%M%S")
+        entered.write_safely(home / "backups" / f"KitchenTable-{time}-{number - 1}.xlsx", before)
+    entry = {
+        "at": _now(),
+        "update": number,
+        "workbook": digest,
+        "files": {f"{file.account}/{file.name}": file.layout for file in new},
+        "edits": changes,
+    }
+    entered.append(log, entry)
     for file in new:
         entered.write_safely(home / "archive" / file.account / file.name, file.content)
     db.execute("COMMIT")
     entered.write_safely(book, content)
     for file in arrived:
         os.unlink(file.inbox_path)
-    return Result(len(new), len(ids - old.keys()), len(changes), questions, months, warnings)
+    return Result(len(new), len(now.keys() - old.keys()), len(changes), questions, months, warnings)

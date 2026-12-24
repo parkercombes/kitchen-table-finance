@@ -2,7 +2,6 @@
 
 import datetime as dt
 import json
-import os
 import sqlite3
 import time
 
@@ -352,10 +351,15 @@ def test_amounts_are_read_exactly_or_not_at_all(text, cents):
 
 def test_edits_are_kept_as_one_line_per_update(home):
     lines = (home.folder / "edits.jsonl").read_text().splitlines()
-    assert [sorted(json.loads(line)) for line in lines] == [["at", "edits", "update", "workbook"]]
-    size = os.path.getsize(home.folder / "edits.jsonl")
+    assert [json.loads(line)["update"] for line in lines] == [1, 2]
+    assert [json.loads(line)["files"] for line in lines] == [
+        {},
+        {"Checking/june.csv": "example-bank"},
+    ]
     home.update()
-    assert os.path.getsize(home.folder / "edits.jsonl") == size
+    more = (home.folder / "edits.jsonl").read_text().splitlines()
+    assert more[:-1] == lines  # earlier lines never change
+    assert json.loads(more[-1])["edits"] == []
 
 
 def test_years_of_history_stay_quick(home):
@@ -406,7 +410,7 @@ def test_the_newest_backup_can_be_put_back(home):
     home.update()
     newest = max((home.folder / "backups").iterdir(), key=lambda path: path.stat().st_mtime_ns)
     home.book.write_bytes(newest.read_bytes())
-    home.update()
+    assert "newer copy is not included" in " ".join(home.update().warnings)
     [power] = [r for r in home.rows("Transactions") if r["Description"] == "CITY POWER"]
     assert power["Notes"] == "Kept"
 
@@ -483,9 +487,16 @@ def test_a_wrong_first_setting_can_be_fixed_by_starting_again(home):
     home.book.unlink()
     (home.folder / "ledger.sqlite").unlink()
     result = home.update()
-    assert "1 earlier transactions no longer exist" in result.warnings[0]
+    assert "CITY POWER" in result.warnings[0]
     assert home.total().total.spent == -8000
     home.update()
+    settings(home, "positive", "negative")  # the first setting was right after all
+    home.book.unlink()
+    (home.folder / "ledger.sqlite").unlink()
+    assert home.update().warnings == []
+    assert [r["Notes"] for r in home.rows("Transactions") if r["Description"] == "CITY POWER"] == [
+        "Belongs to the wrong version"
+    ]
 
 
 def test_a_bank_can_change_its_columns(home):
@@ -597,3 +608,228 @@ def test_a_failing_disk_gives_a_message(home, capsys):
     finally:
         (home.folder / "settings.yaml").chmod(0o600)
     assert "Permission denied" in capsys.readouterr().err
+
+
+# The cases below come from the review of those fixes.
+
+
+def start_again(home):
+    home.book.unlink()
+    (home.folder / "ledger.sqlite").unlink()
+    return home.update()
+
+
+def test_a_copy_from_before_starting_again_is_still_older(home):
+    home.update()
+    home.update()
+    copy = home.book.read_bytes()
+    start_again(home)
+    home.put("Budget", "Groceries", "Monthly amount", 250)
+    home.update()
+    home.book.write_bytes(copy)
+    with pytest.raises(Stop, match="older copy"):
+        home.update()
+
+
+def test_a_missing_file_brings_its_edits_back_when_it_returns(home):
+    text = HEADER + "06/09/2026,TOY SHOP,-20.00\n"
+    home.drop("toys.csv", text)
+    home.update()
+    home.put("Transactions", "TOY SHOP", "Category", "Groceries")
+    home.update()
+    (home.folder / "archive" / "Checking" / "toys.csv").unlink()
+    assert "2026-06-09 TOY SHOP" in " ".join(start_again(home).warnings)
+    home.drop("toys.csv", text)
+    home.update()
+    assert home.category("TOY SHOP") == "Groceries"
+
+
+@pytest.mark.parametrize("value", ["Yes", "1"])
+def test_leave_out_values_must_be_text(home, value):
+    old = "money_out: negative"
+    settings(home, old, f"{old}\n    leave_out: {{column: Pending, values: [{value}]}}")
+    with pytest.raises(Stop, match="put quotes"):
+        home.update()
+
+
+def typed_amounts(home, *amounts):
+    """Import unreadable rows for one shop and day, and answer each with an amount."""
+    texts = ["-1O.00", "-2O.00"][: len(amounts)]
+    home.drop("bad.csv", HEADER + "".join(f"06/08/2026,CORNER SHOP,{t}\n" for t in texts))
+    home.update()
+    ids = [row["ID"] for row in home.rows("Review")]
+    for id, amount in zip(ids, amounts):
+        home.put("Review", id, "Answer", amount)
+    home.update()
+    return ids
+
+
+def shops(home):
+    rows = [row for row in home.rows("Transactions") if row["Description"] == "CORNER SHOP"]
+    return {row["Amount"]: (row["Category"], row["Notes"]) for row in rows}
+
+
+def mark(home, amount, category, note):
+    """Edit the row that has this amount, since these rows share a description."""
+    book = load_workbook(home.book)
+    sheet = book["Transactions"]
+    columns = {cell.value: cell.column for cell in sheet[1]}
+    for row in range(2, sheet.max_row + 1):
+        if sheet.cell(row, columns["Amount"]).value == amount:
+            sheet.cell(row, columns["Category"]).value = category
+            sheet.cell(row, columns["Notes"]).value = note
+    book.save(home.book)
+
+
+def test_a_correction_keeps_its_category_when_the_bank_already_sent_the_amount(home):
+    [question] = typed_amounts(home, -100)
+    mark(home, -100, "Utilities", "Mine")
+    home.update()
+    home.drop("fixed.csv", HEADER + "06/08/2026,CORNER SHOP,-10.00\n")
+    home.update()
+    home.put("Answers", question, "Answer", -10)
+    home.update()
+    assert shops(home) == {-10: ("Utilities", "Mine")}
+
+
+def test_two_corrections_keep_their_own_notes(home):
+    first, second = typed_amounts(home, -10, -20)
+    if shops(home).keys() != {-10, -20}:
+        raise AssertionError(shops(home))
+    mark(home, -10, "Utilities", "First")
+    mark(home, -20, "Groceries", "Second")
+    home.update()
+    home.put("Answers", first, "Answer", -20)
+    home.put("Answers", second, "Answer", -30)
+    home.update()
+    assert shops(home) == {-20: ("Utilities", "First"), -30: ("Groceries", "Second")}
+
+
+def test_a_cleared_answer_gives_its_note_back_when_answered_again(home):
+    [question] = typed_amounts(home, -10)
+    mark(home, -10, "Utilities", "Mine")
+    home.update()
+    home.put("Answers", question, "Answer", None)
+    home.update()
+    assert shops(home) == {}
+    home.put("Review", question, "Answer", -15)
+    home.update()
+    assert shops(home) == {-15: ("Utilities", "Mine")}
+
+
+def test_a_cleared_category_does_not_come_back_from_the_question(home):
+    typed_amounts(home, -10)
+    mark(home, -10, "Utilities", "Mine")
+    home.drop("fixed.csv", HEADER + "06/08/2026,CORNER SHOP,-10.00\n")
+    home.update()
+    mark(home, -10, None, None)
+    home.update()
+    home.update()
+    assert shops(home) == {-10: ("Groceries", None)}  # the rule decides again
+
+
+def test_a_bank_can_change_how_it_writes_dates(home):
+    settings(home, "format: example-bank}", "format: [example-bank, newer]}")
+    with open(home.folder / "settings.yaml", "a", encoding="utf-8") as file:
+        file.write(
+            "  newer:\n    date: {column: Date, style: '%d/%m/%Y'}\n"
+            "    description: Description\n    amount: Amount\n    money_out: negative\n"
+        )
+    home.drop("unclear.csv", HEADER + "02/07/2026,CORNER MARKET,-7.00\n")
+    with pytest.raises(Stop, match="after the 12th"):
+        home.update()
+    home.drop(
+        "unclear.csv",
+        HEADER + "02/07/2026,CORNER MARKET,-7.00\n20/07/2026,CORNER MARKET,-1.00\n",
+    )
+    home.update()  # june.csv has no day after the 12th either, but it is read as before
+    assert home.total(month="2026-07").total.spent == 800
+    start_again(home)
+    assert home.total().total.spent == 8000
+
+
+def test_a_renamed_status_column_is_noticed(home):
+    settings(home, "format: example-bank}", "format: [example-bank, status]}")
+    with open(home.folder / "settings.yaml", "a", encoding="utf-8") as file:
+        file.write(
+            "  status:\n    date: {column: Date, style: '%m/%d/%Y'}\n"
+            "    description: Description\n    amount: Amount\n    money_out: negative\n"
+            "    leave_out: {column: Status, values: ['Pending']}\n"
+        )
+    text = "Date,Description,Amount,State\n07/01/2026,CORNER MARKET,-50.00,Pending\n"
+    home.drop("july.csv", text)
+    with pytest.raises(Stop, match="leave_out: none"):
+        home.update()
+    home.drop("july.csv", text.replace("Pending", "Posted"))
+    settings(
+        home, "money_out: negative\n  status", "money_out: negative\n    leave_out: none\n  status"
+    )
+    home.update()
+    assert home.total(month="2026-07").total.spent == 5000
+
+
+def test_a_category_used_only_by_a_missing_transaction_can_be_removed(home):
+    home.drop("toys.csv", HEADER + "06/09/2026,TOY SHOP,-20.00\n")
+    home.add("Categories", Name="Fun", Type="Expense")
+    home.update()
+    home.put("Transactions", "TOY SHOP", "Category", "Fun")
+    home.update()
+    (home.folder / "archive" / "Checking" / "toys.csv").unlink()
+    start_again(home)
+    book = load_workbook(home.book)
+    sheet = book["Categories"]
+    [row] = [cell.row for column in sheet.columns for cell in column if cell.value == "Fun"]
+    sheet.delete_rows(row)
+    book.save(home.book)
+    home.update()
+    home.drop("toys.csv", HEADER + "06/09/2026,TOY SHOP,-20.00\n")
+    home.update()
+    assert home.category("TOY SHOP") is None
+
+
+# The cases below come from a review by another company's model.
+
+
+def test_a_typed_amount_that_the_bank_later_corrects_is_questioned(home):
+    [question] = typed_amounts(home, -10)
+    home.drop("good.csv", HEADER + "06/08/2026,CORNER SHOP,-12.00\n")
+    home.update()
+    month = home.total()
+    assert (month.total.spent, month.total.status) == (None, "Withheld")
+    assert "counted twice" in month.problem
+    [row] = home.rows("Review")
+    assert "-10.00" in row["Question"]
+    assert "-12.00" in row["Question"]
+    home.put("Answers", question, "Answer", -12)
+    home.update()
+    assert home.rows("Review") == []
+    assert (home.total().total.spent, home.total().total.status) == (9200, "Final")
+
+
+def test_two_real_purchases_can_be_confirmed_and_asked_about_again(home):
+    typed_amounts(home, -10)
+    home.drop("good.csv", HEADER + "06/08/2026,CORNER SHOP,-12.00\n")
+    home.update()
+    [row] = home.rows("Review")
+    home.put("Review", row["ID"], "Answer", "separate")
+    home.update()
+    assert (home.total().total.spent, home.total().total.status) == (10200, "Final")
+    start_again(home)
+    assert home.total().total.status == "Final"
+    home.put("Answers", row["ID"], "Answer", None)
+    home.update()
+    assert home.total().total.status == "Withheld"
+    home.put("Review", row["ID"], "Answer", "Separate")
+    home.drop("third.csv", HEADER + "06/08/2026,CORNER SHOP,-13.00\n")
+    home.update()
+    assert home.total().total.status == "Withheld"  # one more row than was confirmed
+
+
+def test_different_amounts_in_one_file_are_not_questioned(home):
+    lines = "06/08/2026,CORNER SHOP,-1O.00\n06/08/2026,CORNER SHOP,-12.00\n"
+    home.drop("bad.csv", HEADER + lines)
+    home.update()
+    [row] = home.rows("Review")
+    home.put("Review", row["ID"], "Answer", -10)
+    home.update()
+    assert (home.total().total.spent, home.total().total.status) == (10200, "Final")

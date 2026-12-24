@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -20,10 +21,13 @@ class Entered:
     rules: list[dict] = field(default_factory=list)  # text, category
     budget: list[dict] = field(default_factory=list)  # category, cents, start
     bills: list[dict] = field(default_factory=list)  # name, text, cents, months, start, end
-    chosen: dict[str, str] = field(default_factory=dict)  # transaction ID to category ID
-    notes: dict[str, str] = field(default_factory=dict)  # transaction ID to note
+    chosen: dict[str, str] = field(default_factory=dict)  # place to category ID
+    notes: dict[str, str] = field(default_factory=dict)  # place to note
+    about: dict[str, str] = field(default_factory=dict)  # place to words that a person knows
     amounts: dict[str, int] = field(default_factory=dict)  # question ID to cents
+    separate: dict[str, int] = field(default_factory=dict)  # question ID to confirmed rows
     unused: set[tuple[str, str]] = field(default_factory=set)  # account and month
+    formats: dict[str, str] = field(default_factory=dict)  # kept file to its format's name
     last_category: int = 0
     entries: int = 0
     number: int = 0  # the update that added the last line
@@ -37,21 +41,36 @@ class Entered:
                 numbers = [int(row["id"][1:]) for row in edit["rows"]]
                 self.last_category = max([self.last_category, *numbers])
         elif kind in ("category", "note"):
-            place = self.chosen if kind == "category" else self.notes
-            if edit["value"] is None:
-                place.pop(edit["transaction"], None)
-            else:
-                place[edit["transaction"]] = edit["value"]
+            values = self.chosen if kind == "category" else self.notes
+            for place in edit["places"]:
+                self.about[place] = edit["about"]
+                if edit["value"] is None:
+                    values.pop(place, None)
+                else:
+                    values[place] = edit["value"]
         elif kind == "amount":
             if edit["cents"] is None:
                 self.amounts.pop(edit["question"], None)
             else:
                 self.amounts[edit["question"]] = edit["cents"]
+        elif kind == "separate":
+            if edit["value"] is None:
+                self.separate.pop(edit["question"], None)
+            else:
+                self.separate[edit["question"]] = edit["value"]
         elif kind == "no activity":
             place = (edit["account"], edit["month"])
             (self.unused.add if edit["value"] else self.unused.discard)(place)
         else:
             raise ValueError(kind)
+
+    def category(self, places: Iterable[str]) -> str | None:
+        """Return the category that a person chose, unless it has since been removed."""
+        known = {row["id"] for row in self.categories}
+        return next((self.chosen[p] for p in places if self.chosen.get(p) in known), None)
+
+    def note(self, places: Iterable[str]) -> str | None:
+        return next((self.notes[place] for place in places if place in self.notes), None)
 
 
 def load(path: Path) -> Entered:
@@ -65,6 +84,7 @@ def load(path: Path) -> Entered:
             entry = json.loads(line)
             for edit in entry["edits"]:
                 entered.apply(edit)
+            entered.formats.update(entry["files"])
             entered.number, entered.workbook = entry["update"], entry["workbook"]
         except (ValueError, KeyError, TypeError):
             raise Stop(
@@ -87,9 +107,6 @@ def write_safely(path: Path, content: bytes) -> None:
 
 
 def append(path: Path, entry: dict) -> None:
-    """Add one line for this update. The earlier lines are kept exactly as they were."""
+    """Add one line for this update, even with no edits, so that update numbers never repeat."""
     earlier = path.read_bytes() if path.exists() else b""
-    if entry["edits"]:
-        write_safely(path, earlier + (json.dumps(entry, ensure_ascii=False) + "\n").encode())
-    elif not path.exists():
-        write_safely(path, b"")
+    write_safely(path, earlier + (json.dumps(entry, ensure_ascii=False) + "\n").encode())

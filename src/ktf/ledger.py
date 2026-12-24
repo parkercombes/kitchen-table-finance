@@ -31,10 +31,12 @@ CREATE TABLE expected_bills (
   position INTEGER);
 CREATE TABLE transactions (
   id TEXT PRIMARY KEY, account TEXT REFERENCES accounts, date TEXT, description TEXT,
-  cents INTEGER NOT NULL, category TEXT REFERENCES categories, notes TEXT, position INTEGER);
+  cents INTEGER NOT NULL, category TEXT REFERENCES categories, notes TEXT, position INTEGER,
+  places TEXT);
 CREATE TABLE unreadable_amounts (
   id TEXT PRIMARY KEY, account TEXT REFERENCES accounts, date TEXT, description TEXT, text TEXT,
-  file TEXT, line INTEGER, sign INTEGER, answer INTEGER);
+  file TEXT, line INTEGER, sign INTEGER, answer INTEGER, others TEXT, count INTEGER);
+CREATE TABLE separate_purchases (question TEXT PRIMARY KEY, count INTEGER);
 CREATE TABLE unused_months (account TEXT, month TEXT, PRIMARY KEY (account, month));
 CREATE TABLE review_items (id TEXT PRIMARY KEY, question TEXT, suggestion TEXT, about TEXT, answer TEXT);
 CREATE TABLE published (number INTEGER PRIMARY KEY, content TEXT);
@@ -120,14 +122,6 @@ def save(
     unreadable: list[Unreadable],
 ) -> None:
     """Replace the ledger inside the open database transaction."""
-    ids = {transaction.id for transaction in transactions}
-    lost = len((set(entered.chosen) | set(entered.notes)) - ids)
-    if lost:
-        raise Stop(
-            f"{lost} transactions that you edited are no longer in your bank files. "
-            "Check whether settings.yaml or archive/ was changed, and change it back. "
-            f"If the change was right, {START_AGAIN}."
-        )
     for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall():
         if table not in KEPT:
             db.execute(f'DELETE FROM "{table}"')
@@ -152,17 +146,19 @@ def save(
     )
     rows = []
     for position, t in enumerate(transactions):
-        category = entered.chosen.get(t.id)
+        category = entered.category(t.places)
         if category is None:
             matches = by_rule(entered.rules, t.description)
             category = matches.pop() if len(matches) == 1 else None
-        note = entered.notes.get(t.id)
-        rows.append((t.id, t.account, t.date, t.description, t.cents, category, note, position))
-    many("INSERT INTO transactions VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        note = entered.note(t.places)
+        facts = (t.id, t.account, t.date, t.description, t.cents)
+        rows.append((*facts, category, note, position, json.dumps(t.places)))
+    many("INSERT INTO transactions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
     many(
-        "INSERT INTO unreadable_amounts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO unreadable_amounts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [astuple(item) for item in unreadable],
     )
+    many("INSERT INTO separate_purchases VALUES (?, ?)", entered.separate.items())
     many("INSERT INTO unused_months VALUES (?, ?)", sorted(entered.unused))
     db.execute(
         "INSERT INTO meta VALUES ('history_start', ?)", (settings.history_start.isoformat(),)
@@ -174,11 +170,12 @@ def save(
 def sheet_rows(db: sqlite3.Connection) -> list[dict]:
     """Return the `Transactions` sheet's rows, in order."""
     found = db.execute(
-        "SELECT t.id, t.date, t.account, t.description, t.cents, c.name, t.notes "
+        "SELECT t.id, t.date, t.account, t.description, t.cents, c.name, t.notes, "
+        "t.places "
         "FROM transactions t LEFT JOIN categories c ON c.id = t.category ORDER BY t.position"
     )
     names = ("id", "date", "account", "description", "cents", "category", "notes")
-    return [dict(zip(names, row)) for row in found]
+    return [{**dict(zip(names, row)), "places": json.loads(row[-1])} for row in found]
 
 
 def snapshot(db: sqlite3.Connection) -> Published:

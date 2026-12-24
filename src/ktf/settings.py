@@ -22,6 +22,7 @@ class Format:
     amount: str
     money_out_is_positive: bool
     left_out: tuple[str, frozenset[str]] | None = None  # a column, and values that skip a row
+    keeps_all: bool = False  # the person says that this bank file never needs `leave_out`
 
     @property
     def columns(self) -> tuple[str, ...]:
@@ -47,15 +48,21 @@ def _unknown(given: dict, known: str, where: str) -> list[str]:
 
 
 def _left_out(given: object, where: str, problems: list[str]) -> tuple[str, frozenset[str]] | None:
-    if given is None:
+    if given is None or given == "none":
         return None
     column = given.get("column") if isinstance(given, dict) else None
     values = given.get("values") if isinstance(given, dict) else None
     if not isinstance(column, str) or not isinstance(values, list) or not values:
         problems.append(f"{where}: `leave_out` needs a `column` and a list of `values`")
         return None
+    if not all(isinstance(value, str) for value in values):
+        problems.append(
+            f"{where}: put quotes around each of the `leave_out` values, such as ['Yes'], "
+            "because YAML reads some plain words and numbers as something else"
+        )
+        return None
     problems += _unknown(given, "column values", f"{where}: `leave_out`")
-    return column, frozenset(str(value).strip().casefold() for value in values)
+    return column, frozenset(value.strip().casefold() for value in values)
 
 
 def _format(name: str, given: object, problems: list[str]) -> Format | None:
@@ -83,7 +90,9 @@ def _format(name: str, given: object, problems: list[str]) -> Format | None:
         return None
     if len({values["date: column"], values["description"], values["amount"]}) < 3:
         problems.append(f"{where} uses one column for two things")
-    return Format(name, *values.values(), given.get("money_out") == "positive", left_out)
+    keeps_all = given.get("leave_out") == "none"
+    positive = given.get("money_out") == "positive"
+    return Format(name, *values.values(), positive, left_out, keeps_all)
 
 
 def load(home: Path) -> Settings:

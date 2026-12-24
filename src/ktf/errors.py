@@ -16,7 +16,7 @@ def stop_if(problems: list[str]) -> None:
 
 START_AGAIN = (
     "move KitchenTable.xlsx and ledger.sqlite out of the folder and update again. "
-    "ktf writes both again from archive/ and your saved edits"
+    "ktf writes both again from archive/ and your saved edits, and names any that no longer fit"
 )
 FRESH_SHEET = (
     "move KitchenTable.xlsx out of the folder and update again. "
